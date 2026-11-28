@@ -7,11 +7,9 @@ import hashlib
 import hmac
 import json
 import pyotp
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import check_password_hash
 import os
-import re
 import secrets
-import statistics
 import time
 from datetime import datetime, timedelta
 
@@ -21,21 +19,17 @@ if hasattr(time, "tzset"):
     time.tzset()
 from functools import wraps
 
-from flask import (Flask, request, jsonify, render_template,
-                   session, redirect, url_for, abort, send_from_directory, has_request_context)
+from flask import (Flask, request, jsonify,
+                   session, redirect, url_for, send_from_directory, has_request_context)
 
-from models import Order, Driver, OrderStatus
+from models import Driver
 from geo import GeoService
-from optimizer import optimize_route, route_summary
 from store import OrderStore
-from users import UserStore, public, find_nearest_driver
+from users import UserStore
 from limiter import LoginLimiter
 from audit import AuditLog
-from order_parser import parse_message
-from agent import handle_message
 import owner_ai
-import numpy as np
-from intent_nn import INTENTS, DATA, MODEL_PATH, predict_intent, train, load_feedback
+from intent_nn import predict_intent  # noqa: F401 - routes/ai calls core.predict_intent, tests patch it here
 
 app = Flask(__name__)
 
@@ -63,7 +57,8 @@ import alerts as _alerts_mod  # noqa: E402
 import error_alerts  # noqa: E402
 error_alerts.install(app, _alerts_mod._telegram)   # 🚨 unhandled errors → owner on Telegram
 
-DEV_MODE = os.environ.get("DEV_MODE", "1") == "1"   # set DEV_MODE=0 to hide demo tools   # demo / simulate tools — only on my Mac
+# demo / simulate tools — only on my Mac
+DEV_MODE = os.environ.get("DEV_MODE", "1") == "1"   # set DEV_MODE=0 to hide demo tools
 
 
 @app.context_processor
@@ -102,8 +97,8 @@ os.makedirs(PROOF_DIR, exist_ok=True)
 MAX_PROOF_BYTES = 5 * 1024 * 1024          # 5 MB per photo
 ALLOWED_PROOF_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 
-from flask import Response as _PhotoResponse
-from photos import PhotoStore
+from flask import Response as _PhotoResponse  # noqa: E402 - kept next to the photo helpers
+from photos import PhotoStore  # noqa: E402
 
 _photos = None
 
@@ -198,7 +193,7 @@ VIEWER_SNIPPET = """
   tidy();
 })();
 </script>
-"""
+"""  # noqa: E501 - one long line of the demo script; wrapping it would change the page
 
 
 DEMO_EXIT_SNIPPET = VIEWER_SNIPPET.split("<div id=\"demo-toast\">")[0] \
@@ -310,7 +305,7 @@ PANIC_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".panic_mo
 PANIC_MODES = ("normal", "readonly", "lockdown", "off")
 
 # On Render, bring the state files back from the database (no-op locally).
-import filesync
+import filesync  # noqa: E402 - needs the state paths defined above
 filesync.restore([SESSION_VERSION_PATH, TWOFA_PATH, PANIC_PATH])
 
 
@@ -468,9 +463,7 @@ def track_key(order_id: str) -> str:
     return base64.urlsafe_b64encode(mac[:16]).decode().rstrip("=")
 
 
-import requests  # noqa: E402
-from collections import OrderedDict  # noqa: E402
-from geo import wgs84_to_gcj02, gcj02_to_wgs84  # noqa: E402
+import requests  # noqa: E402,F401 - tests patch fileapp.requests (the road lookups use it)
 
 
 # 👀 "Viewer" sessions for demos: a sandbox where visitors can try the AI and play
@@ -503,13 +496,15 @@ def _viewer_may_write() -> bool:
     if request.path in VIEWER_WRITES:
         return True
     parts = request.path.strip("/").split("/")      # api / orders / <id> [/ deliver|cancel]
-    if parts[:2] == ["api", "orders"] and (len(parts) == 3 or (len(parts) == 4 and parts[3] in ("deliver", "cancel", "paid"))):
+    if parts[:2] == ["api", "orders"] and (
+            len(parts) == 3 or (len(parts) == 4 and parts[3] in ("deliver", "cancel", "paid"))):
         order = store.get(parts[2])
         return bool(order and (order.note or "").startswith(DEMO_TAG))
     return False
 
 
-CUSTOMER_ALLOWED = ("/me", "/try/", "/api/me/", "/api/products", "/track/", "/api/track/", "/static/", "/logout", "/manifest.webmanifest", "/sw.js")
+CUSTOMER_ALLOWED = ("/me", "/try/", "/api/me/", "/api/products", "/track/", "/api/track/", "/static/", "/logout",
+                    "/manifest.webmanifest", "/sw.js")
 
 
 @app.before_request
@@ -639,7 +634,7 @@ def point_store() -> DriverPointStore:
 DEMO_TAG = "🎬 "
 
 
-from products import ProductStore, clean as clean_product
+from products import ProductStore  # noqa: E402
 
 _products = None
 
@@ -653,7 +648,7 @@ def product_store() -> ProductStore:
     return _products
 
 
-from settings import SettingsStore, clean as clean_settings, delivery_fee_for
+from settings import SettingsStore  # noqa: E402
 
 _settings = None
 
@@ -665,11 +660,6 @@ def settings_store() -> SettingsStore:
     if _settings is None or _settings.path != path:
         _settings = SettingsStore(path)
     return _settings
-
-
-# ---------- Learned ETA (AI): retrained from finished deliveries ----------
-import optimizer as _optimizer_mod  # noqa: E402
-from eta_model import EtaModel, legs_from_orders  # noqa: E402
 
 
 # ---------- Learned delivery spots: where each customer really receives orders ----------
@@ -687,8 +677,6 @@ def place_store() -> PlaceStore:
     return _places
 
 
-# ---------- Customer live view: the driver coming, the road once they are next ----------
-from collections import deque  # noqa: E402
 
 
 # Route modules do `import fileapp as core`. When this file runs as a script (__main__),
@@ -726,7 +714,10 @@ from routes.orders import PAY_METHODS, _learn_place, _snap_to_learned  # noqa: E
 
 
 import routes.customer  # noqa: E402,F401
-from routes.customer import ARRIVED_FRESH_S, MAX_OPEN_REQUESTS, TRAIL_SAVE_MAX, _NOT_NEXT_AT, _TRAILS, _mark_delivered, _notify_new_request, _remember_trail, _road_line, _trail_start, catalog_items, public_note, restore_trails  # noqa: E402,F401
+from routes.customer import (  # noqa: E402,F401
+    ARRIVED_FRESH_S, MAX_OPEN_REQUESTS, TRAIL_SAVE_MAX, _NOT_NEXT_AT, _TRAILS, _mark_delivered,
+    _notify_new_request, _remember_trail, _road_line, _trail_start, catalog_items, public_note,
+    restore_trails)
 
 # After a restart or deploy, rebuild the live trails from driver_points (tests call it themselves,
 # so they never read the real database).

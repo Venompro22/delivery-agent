@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import sqlite3
 
 import db
 from typing import List, Optional
@@ -106,7 +105,7 @@ class OrderStore:
     def load(self) -> None:
         """Read every order from the database."""
         rows = self._run(f"SELECT {', '.join(COLUMNS)} FROM orders ORDER BY created_at")
-        self.orders = [Order.from_dict(dict(zip(COLUMNS, row))) for row in rows]
+        self.orders = [Order.from_dict(dict(zip(COLUMNS, row, strict=False))) for row in rows]
         self._saved = {o.id: self._row(o) for o in self.orders}
 
     def save(self) -> int:

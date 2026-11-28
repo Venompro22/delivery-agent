@@ -1,5 +1,4 @@
 """Products: the owner manages the catalog; others can only read the visible part."""
-import fileapp
 from conftest import login, login_driver
 
 

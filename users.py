@@ -116,7 +116,7 @@ class UserStore:
                 (user_id, phone, name, generate_password_hash(password), role, status, time.time()))
             con.commit()
         except db.IntegrityError:
-            raise ValueError("this phone number is already registered")
+            raise ValueError("this phone number is already registered") from None
         finally:
             con.close()
         return self.get(user_id)

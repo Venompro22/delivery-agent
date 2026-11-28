@@ -1,4 +1,5 @@
-"""Drivers: the driver list and approval, the driver's phone screen, GPS uploads and the minute GPS / late-order watch."""
+"""Drivers: the driver list and approval, the driver's phone screen, GPS uploads
+and the minute GPS / late-order watch."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -153,7 +154,6 @@ def mark_orders_seen():
     if uid:
         core.users.mark_seen(uid)
     return jsonify({"ok": True})
-    return jsonify({"ok": True, "lat": lat, "lng": lng})
 
 
 @core.app.route("/api/driver/today")
@@ -166,7 +166,9 @@ def driver_today():
             if o.status == OrderStatus.DELIVERED and o.delivered_at
             and datetime.fromtimestamp(o.delivered_at).date() == today
             and (not uid or o.driver_id == uid)]
-    paid = lambda kinds: round(sum(o.price or 0 for o in done if o.paid_at and o.pay_method in kinds), 2)
+
+    def paid(kinds):
+        return round(sum(o.price or 0 for o in done if o.paid_at and o.pay_method in kinds), 2)
     return jsonify({"ok": True, "delivered": len(done), "cash": paid(("cash",)),
                     "online": paid(("wechat", "alipay")),
                     "to_collect": round(sum(o.price or 0 for o in done if o.price and not o.paid_at), 2)})

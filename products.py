@@ -68,7 +68,7 @@ class ProductStore:
             rows = con.execute(sql, params).fetchall()
         finally:
             con.close()
-        return [dict(zip(COLUMNS, r), active=bool(r[4])) for r in rows]
+        return [dict(zip(COLUMNS, r, strict=False), active=bool(r[4])) for r in rows]
 
     def all(self, include_hidden: bool = False) -> list[dict]:
         """Products sorted by name; hidden ones only when asked."""

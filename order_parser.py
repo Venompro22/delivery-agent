@@ -13,7 +13,7 @@ from typing import List, Optional
 PHONE = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
 QTY = re.compile(r"([一二两三四五六七八九十]|\d{1,2})\s*(桶|箱|瓶|件|袋)(?:装?水|矿泉水|纯净水)?")
 PRODUCT = re.compile(r"桶装水|矿泉水|纯净水|山泉水|农夫山泉|怡宝|娃哈哈|百岁山|景田")
-TIME = re.compile(r"(今天|明天|后天)?(早上|上午|中午|下午|傍晚|晚上)?(\d{1,2})(?:点(半|\d{1,2}分?)?|[:：](\d{2}))(前|之前|以前)?")
+TIME = re.compile(r"(今天|明天|后天)?(早上|上午|中午|下午|傍晚|晚上)?(\d{1,2})(?:点(半|\d{1,2}分?)?|[:：](\d{2}))(前|之前|以前)?")  # noqa: E501 - one regex
 SOON = re.compile(r"(半小时|半个小时|\d{1,3}分钟|[一两二三\d]个?小时)(内|以内|之内)|马上|尽快|赶紧|越快越好")
 USUAL = re.compile(r"老地方|老位置|老样子|老规矩|还是那[里儿边]|跟上次一样|和上次一样|同上次")
 ADDR_MARK = re.compile(r"路|街|道|巷|号|楼|栋|幢|室|单元|小区|宿舍|公寓|大厦|花园|市场|学校|大学|门口|前台")
@@ -38,26 +38,34 @@ def parse_message(text: str) -> dict:
 
     m = PHONE.search(text)
     phone = m.group(0) if m else None
-    if m: add("phone", m)
+    if m:
+        add("phone", m)
 
     m = QTY.search(text)
     qty = _num(m.group(1)) if m else None
-    if m: add("qty", m)
+    if m:
+        add("qty", m)
 
     m = PRODUCT.search(text)
     product = m.group(0) if m else None
-    if m and not any(e["start"] <= m.start() < e["end"] for e in entities): add("product", m)
+    if m and not any(e["start"] <= m.start() < e["end"] for e in entities):
+        add("product", m)
 
     # By when: "下午5点前", "明天上午10点半", "5:30"
     deadline, day = None, 0
     m = TIME.search(text)
     if m:
         hour, minute = int(m.group(3)), 0
-        if m.group(4) == "半": minute = 30
-        elif m.group(4): minute = int(m.group(4).rstrip("分"))
-        elif m.group(5): minute = int(m.group(5))
-        if m.group(2) in ("下午", "傍晚", "晚上") and hour < 12: hour += 12
-        if m.group(2) == "中午" and hour < 6: hour += 12          # 中午1点 = 13:00
+        if m.group(4) == "半":
+            minute = 30
+        elif m.group(4):
+            minute = int(m.group(4).rstrip("分"))
+        elif m.group(5):
+            minute = int(m.group(5))
+        if m.group(2) in ("下午", "傍晚", "晚上") and hour < 12:
+            hour += 12
+        if m.group(2) == "中午" and hour < 6:
+            hour += 12          # 中午1点 = 13:00
         if hour < 24 and minute < 60:
             deadline, day = f"{hour:02d}:{minute:02d}", {"明天": 1, "后天": 2}.get(m.group(1), 0)
             add("time", m)
@@ -66,15 +74,20 @@ def parse_message(text: str) -> dict:
     soon_minutes, urgent = None, False
     m = SOON.search(text)
     if m:
-        add("time", m); urgent = True
+        add("time", m)
+        urgent = True
         g = m.group(1) or ""
-        if g.startswith("半"): soon_minutes = 30
-        elif "分钟" in g: soon_minutes = int(re.match(r"\d+", g).group())
-        elif "小时" in g: soon_minutes = 60 * (_num(g[0]) or 1)
+        if g.startswith("半"):
+            soon_minutes = 30
+        elif "分钟" in g:
+            soon_minutes = int(re.match(r"\d+", g).group())
+        elif "小时" in g:
+            soon_minutes = 60 * (_num(g[0]) or 1)
 
     m = USUAL.search(text)
     usual = bool(m)
-    if m: add("usual", m)
+    if m:
+        add("usual", m)
 
     # What is left: blank out what we understood and the polite filler, then split into pieces
     rest = list(text)

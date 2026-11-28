@@ -59,7 +59,8 @@ def login():
                 # Owner logins are alert-worthy; driver logins are everyday noise.
                 core.audit.add("login_owner" if role == "owner" else "login",
                           ip, phone or "owner", role)
-                return redirect(url_for("home") if role == "owner" else url_for("my_page") if role == "customer" else url_for("driver_page"))
+                return redirect(url_for("home") if role == "owner"
+                                else url_for("my_page") if role == "customer" else url_for("driver_page"))
             if error is None:                  # pending/blocked = right password, not a guess
                 core.limiter.fail(ip, phone)
                 core.audit.add("login_failed", ip, phone or "owner")

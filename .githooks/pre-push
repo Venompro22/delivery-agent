@@ -14,8 +14,20 @@ if [ -n "$left" ]; then
   exit 1
 fi
 
-# 2) The full test suite must pass
+# 2) Lint: ruff must pass (same check as CI). Skipped, with a note, when ruff is not installed.
 if [ -x .venv/bin/python ]; then PY=.venv/bin/python; else PY=python3; fi
+if [ -x .venv/bin/ruff ]; then RUFF=.venv/bin/ruff; else RUFF=$(command -v ruff); fi
+if [ -n "$RUFF" ]; then
+  echo "🧹 Running ruff before push..."
+  if ! "$RUFF" check .; then
+    echo "❌ Push stopped: ruff found problems. Fix them (ruff check . --fix for the safe ones), commit, then push again."
+    exit 1
+  fi
+else
+  echo "⚠️  ruff is not installed, skipping the lint check (install: .venv/bin/pip install ruff==0.17.5)"
+fi
+
+# 3) The full test suite must pass
 echo "🧪 Running tests before push..."
 if ! "$PY" -m pytest -q -x --no-header -p no:cacheprovider; then
   echo "❌ Push stopped: a test failed. Fix it, commit, then push again."

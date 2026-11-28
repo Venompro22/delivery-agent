@@ -5,7 +5,9 @@ from geo import wgs84_to_gcj02, gcj02_to_wgs84
 
 def _owner(client):
     with client.session_transaction() as s:
-        s["auth"] = True; s["role"] = "owner"; s["v"] = fileapp.session_version()
+        s["auth"] = True
+        s["role"] = "owner"
+        s["v"] = fileapp.session_version()
 
 
 def test_gcj_wgs_round_trip():

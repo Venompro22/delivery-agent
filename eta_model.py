@@ -56,7 +56,7 @@ def legs_from_orders(orders, baseline=None) -> list[tuple]:
     legs = []
     for group in days.values():
         group.sort(key=lambda o: o.delivered_at)
-        for a, b in zip(group, group[1:]):          # the first stop of a day has no known start
+        for a, b in zip(group, group[1:], strict=False):          # the first stop of a day has no known start
             minutes = (b.delivered_at - a.delivered_at) / 60
             if MIN_LEG_MIN <= minutes <= MAX_LEG_MIN:
                 km = haversine_km(a.lat, a.lng, b.lat, b.lng)

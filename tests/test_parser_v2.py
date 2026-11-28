@@ -29,4 +29,4 @@ def test_several_orders_in_one_message():
 
 def test_highlights_never_overlap():
     ents = parse_message("李明 13912345678 文三路100号 两桶水 下午3点前")["entities"]
-    assert all(a["end"] <= b["start"] for a, b in zip(ents, ents[1:]))
+    assert all(a["end"] <= b["start"] for a, b in zip(ents, ents[1:], strict=False))

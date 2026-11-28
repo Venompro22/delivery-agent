@@ -61,7 +61,9 @@ def test_old_jsonl_is_imported_once(client, monkeypatch):
 def test_trail_survives_a_new_start(client, monkeypatch):
     login_driver(client)
     uid = fileapp.users.by_phone("13900139000")["id"]
-    ms = lambda ago: int((time.time() - ago) * 1000)
+
+    def ms(ago):
+        return int((time.time() - ago) * 1000)
     client.post("/api/driver/location", json={"points": [
         {"lat": 30.2500, "lng": 119.72, "accuracy": 8, "ts": ms(120)},
         {"lat": 30.2500, "lng": 119.72, "accuracy": 8, "ts": ms(90)},       # same spot: not kept, not stored

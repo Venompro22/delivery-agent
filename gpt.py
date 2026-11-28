@@ -27,8 +27,16 @@ chars = sorted(set("\n".join(messages) + "\n"))
 V = len(chars)
 stoi = {c: i for i, c in enumerate(chars)}
 itos = {i: c for c, i in stoi.items()}
-encode = lambda s: [stoi[c] for c in s]
-decode = lambda ids: "".join(itos[i] for i in ids)
+
+
+def encode(s):
+    return [stoi[c] for c in s]
+
+
+def decode(ids):
+    return "".join(itos[i] for i in ids)
+
+
 
 train_data = torch.tensor(encode("\n".join(train_msgs) + "\n"), dtype=torch.long)
 val_data = torch.tensor(encode("\n".join(val_msgs) + "\n"), dtype=torch.long)
@@ -158,13 +166,13 @@ if __name__ == "__main__":
     best_val, best_state, best_step = float("inf"), None, 0
     for step in range(max_steps + 1):
         if step % eval_every == 0:
-            l = estimate_loss(model)
+            losses = estimate_loss(model)
             mark = ""
-            if l["val"] < best_val:      # ⏱️ early stopping: remember the best moment
-                best_val, best_step = l["val"], step
+            if losses["val"] < best_val:      # ⏱️ early stopping: remember the best moment
+                best_val, best_step = losses["val"], step
                 best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
                 mark = "  ⭐ best so far"
-            print(f"step {step:4d} | train {l['train']:.3f} | val {l['val']:.3f}{mark}")
+            print(f"step {step:4d} | train {losses['train']:.3f} | val {losses['val']:.3f}{mark}")
         xb, yb = get_batch("train")
         _, loss = model(xb, yb)
         optimizer.zero_grad(set_to_none=True)

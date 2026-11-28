@@ -6,7 +6,9 @@ from models import Order
 
 def _owner(client):
     with client.session_transaction() as s:
-        s["auth"] = True; s["role"] = "owner"; s["v"] = fileapp.session_version()
+        s["auth"] = True
+        s["role"] = "owner"
+        s["v"] = fileapp.session_version()
 
 
 def test_quantity_and_usual_place_words():

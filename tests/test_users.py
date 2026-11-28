@@ -59,7 +59,7 @@ def test_pending_accounts_come_first(users):
     users.create("13800138002", "B", "blue-river-42")
     users.set_status(a["id"], "approved")
     assert users.all()[0]["status"] == "pending"
-    
+
 
 @pytest.mark.parametrize("password", [
     "12345678", "88888888", "woaini1314", "Password1", "abcdefgh", "11112222", "13800138000",

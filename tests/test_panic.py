@@ -37,7 +37,7 @@ def test_wrong_key_is_refused(client):
 
 
 def test_unknown_mode_is_refused(client):
-    r = client.get(f"/panic/banana?k=whatever")
+    r = client.get("/panic/banana?k=whatever")
     assert r.status_code == 404
 
 

@@ -36,7 +36,8 @@ def main():
               f"ETA {format_time(order.eta_epoch)}  "
               f"(+{order.leg_distance_km} km){promise}")
     from mapview import render_map
-    import webbrowser, os
+    import webbrowser
+    import os
     path = render_map(driver, route)
     print(f"\n🗺️  Map saved to {path} — opening...")
     webbrowser.open("file://" + os.path.abspath(path))

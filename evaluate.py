@@ -28,7 +28,7 @@ for text, truth in EVAL:
 
 short = {i: LABELS[k] for k, i in enumerate(INTENTS)}
 print(f"\n{'message':<16} {'truth':<14} {'intent_nn':<18} {'Qwen + head'}")
-for text, truth, a, ca, q, cq in rows:
+for text, truth, a, _ca, q, cq in rows:
     m1 = "✅" if a == truth else "❌"
     m2 = "✅" if q == truth else "❌"
     print(f"{text:<16} {short[truth]:<14} {m1} {short[a]:<14} {m2} {short[q]} ({cq:.0%})")
@@ -46,6 +46,6 @@ slipped = len(agree) - agree_ok
 print(f"\n📊 RESULTS on {n} new messages")
 print(f"   🔤 intent_nn     accuracy {acc_a:.0%} · confidently wrong (≥80%): {conf_wrong_a}")
 print(f"   🧠 Qwen + head   accuracy {acc_q:.0%} · confidently wrong (≥80%): {conf_wrong_q}")
-print(f"\n🤝 ENSEMBLE (act only when both agree, else ask a human)")
+print("\n🤝 ENSEMBLE (act only when both agree, else ask a human)")
 print(f"   agree on {len(agree)}/{n} → {agree_ok} correct, {slipped} wrong slipped through")
 print(f"   sent to a human: {n - len(agree)}/{n}")

@@ -1,0 +1,7 @@
+# Linter settings (run: ruff check .). Same Python as .python-version.
+target-version = "py314"
+line-length = 120
+extend-exclude = ["experiments", ".venv*", "graphify-out"]
+
+[lint]
+select = ["E", "F", "W", "B"]

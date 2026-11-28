@@ -1,4 +1,5 @@
-"""Owner order work: the dashboard and route, adding/editing/delivering orders, proofs, payments, products and shop settings."""
+"""Owner order work: the dashboard and route, adding/editing/delivering orders, proofs, payments,
+products and shop settings."""
 from __future__ import annotations
 
 from collections import OrderedDict

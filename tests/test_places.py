@@ -51,7 +51,8 @@ def test_demo_orders_teach_nothing(client):
 
 
 def test_average_moves_slowly():
-    import tempfile, os
+    import tempfile
+    import os
     from places import PlaceStore
     ps = PlaceStore(os.path.join(tempfile.mkdtemp(), "p.db"))
     ps.learn(PHONE, 30.0, 120.0)

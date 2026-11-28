@@ -2,12 +2,10 @@
 from __future__ import annotations
 
 import os
-import sqlite3
 
 import db
 import time
 
-import alerts
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEEP_DAYS = 90
@@ -56,4 +54,4 @@ class AuditLog:
                 (limit,)).fetchall()
         finally:
             con.close()
-        return [dict(zip(("at", "event", "ip", "who", "detail"), r)) for r in rows]
+        return [dict(zip(("at", "event", "ip", "who", "detail"), r, strict=False)) for r in rows]

@@ -48,7 +48,7 @@ def quiet(orders, now: float, min_orders: int = 3) -> list:
         if len(mine) < min_orders:
             continue
         mine.sort(key=lambda o: o.created_at)
-        gaps = sorted(b.created_at - a.created_at for a, b in zip(mine, mine[1:]))
+        gaps = sorted(b.created_at - a.created_at for a, b in zip(mine, mine[1:], strict=False))
         usual = gaps[len(gaps) // 2]
         since = now - mine[-1].created_at
         if usual <= 0 or since < max(2 * usual, 3 * 86400):

@@ -155,4 +155,4 @@ def connect(sqlite_path: str, dict_rows: bool = False):
     con = sqlite3.connect(sqlite_path)
     if dict_rows:
         con.row_factory = sqlite3.Row
-    return con 
+    return con

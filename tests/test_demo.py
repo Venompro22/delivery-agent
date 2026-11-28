@@ -112,7 +112,8 @@ def test_demo_rebuilt_when_a_promise_is_long_past(client):
 
 
 def test_demo_has_history_with_quiet_regulars(client):
-    import customers, time
+    import customers
+    import time
     client.get("/try")
     demo = [o for o in fileapp.store.all() if (o.note or "").startswith(fileapp.DEMO_TAG)]
     assert sum(o.status.value == "delivered" for o in demo) > 30

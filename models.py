@@ -22,7 +22,7 @@ class Order:
     """A single delivery order."""
     customer_name: str
     lat: float
-    lng: float 
+    lng: float
     phone: str = ""
     note: str = ""  # address details / instructions for the driver
     delivered_at: Optional[float] = None

@@ -35,7 +35,7 @@ def _has(pattern: str, text: str) -> bool:
     return re.search(pattern, text, re.I) is not None
 
 
-WEEK = r"本周|这周|这个星期|一周|七天|7天|week|7 ?days|simana|semana|ssimana|osbou3|سيمانة|السيمانة|سمانة|أسبوع|اسبوع|الأسبوع"
+WEEK = r"本周|这周|这个星期|一周|七天|7天|week|7 ?days|simana|semana|ssimana|osbou3|سيمانة|السيمانة|سمانة|أسبوع|اسبوع|الأسبوع"  # noqa: E501 - one string, clearer unwrapped
 DRIVER = r"司机|配送员|骑手|driver|livreur|chauffeur|موزع|سائق|ليفرور|الليفرور|شيفور"
 BEST = r"最好|最棒|送得最多|送最多|最多单|第一|best|\btop\b|a7san|ahsan|احسن|أحسن|meilleur|lwl|lowel|الأول"
 PRODUCT = (r"产品|商品|卖得|卖的|畅销|热销|卖最多|product|item|sell|sold|selling|popular|sel3a|sl3a|produit|"
@@ -79,7 +79,7 @@ T = {
     },
     "revenue_week": {
         "zh": "最近7天收入 {revenue_week:g} 元，其中今天 {revenue_today:g} 元。待收款 {to_collect:g} 元。",
-        "en": "Revenue over the last 7 days: {revenue_week:g} yuan, {revenue_today:g} of it today. Still to collect: {to_collect:g} yuan.",
+        "en": "Revenue over the last 7 days: {revenue_week:g} yuan, {revenue_today:g} of it today. Still to collect: {to_collect:g} yuan.",  # noqa: E501 - one string, clearer unwrapped
     },
     "late": {
         "zh": "迟到送达的订单：{late} 单。准时率 {on_time}。",
@@ -254,7 +254,7 @@ PREVIEW = {
     "cancel": {"zh": "取消 {order} 的订单", "en": "Cancel {order}'s order"},
     "price": {"zh": "把 {order} 的订单价格从 {old} 改成 {price:g} 元",
               "en": "Change {order}'s order price from {old} to {price:g} yuan"},
-    "add_product": {"zh": "添加产品：{name}，{price:g} 元/{unit}", "en": "Add product: {name}, {price:g} yuan / {unit}"},
+    "add_product": {"zh": "添加产品：{name}，{price:g} 元/{unit}", "en": "Add product: {name}, {price:g} yuan / {unit}"},  # noqa: E501 - one string, clearer unwrapped
     "fee": {"zh": "把配送费从 {old} 改成 {fee:g} 元", "en": "Change the delivery fee from {old} to {fee:g} yuan"},
 }
 DONE = {"zh": "✅ 已完成：", "en": "✅ Done: "}

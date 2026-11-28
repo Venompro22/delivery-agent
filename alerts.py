@@ -6,7 +6,6 @@ and survives a blocked network. Telegram is a best-effort extra on top.
 from __future__ import annotations
 
 import os
-import time
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -92,6 +91,6 @@ def recent(limit: int = 30) -> list:
     """Last alerts, newest first — for a quick look from the dashboard."""
     try:
         with open(ALERT_LOG) as f:
-            return [l.rstrip() for l in f.readlines()[-limit:]][::-1]
+            return [line.rstrip() for line in f.readlines()[-limit:]][::-1]
     except OSError:
         return []

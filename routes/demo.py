@@ -117,7 +117,8 @@ def seed_demo_history(days: int = 42) -> int:
     """📈 Six weeks of realistic past deliveries for the demo, so stats and the AI have
     something to show: regulars every few days, lunch and evening rush hours, ratings,
     and two regulars who went quiet. All tagged demo: never mixed with real orders."""
-    import math, random
+    import math
+    import random
     rnd = random.Random(42)                       # same history every time: predictable demo
     now = time.time()
     people = [(name, phone, 4 + i % 5, note, north, east, 0)
