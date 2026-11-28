@@ -1,0 +1,125 @@
+"""questions: owner questions answered from GPS — "where is <driver>", "who is closest to <order>",
+"who drove the most today". Same reply-language rule as the rest of the owner AI."""
+from __future__ import annotations
+
+import re
+
+from datetime import datetime
+
+import numpy as np
+
+from gps_agent.core import Skill, register
+from gps_agent.geometry import dist_m
+
+WHERE = re.compile(r"\bwhere(?:'s| is| are)\s+(.+?)\s*\??$|^(.+?)\s*(?:现在)?在哪(?:里|儿)?", re.I)
+CLOSEST = re.compile(r"\b(?:who(?:'s| is)?\s+)?(?:closest|nearest)(?:\s+driver)?\s+to\s+(.+?)\s*\??$"
+                     r"|谁离(.+?)最近|离(.+?)最近的(?:司机|是谁)", re.I)
+MOST = re.compile(r"\b(?:who\s+)?(?:drove|driven|drive)\s+(?:the\s+)?(?:most|farthest|furthest)"
+                  r"|\bmost\s+(?:km|kilometers|kilometres|distance)\b"
+                  r"|谁(?:今天)?(?:跑|开|骑)得?(?:最多|最远)|(?:跑|开|骑)(?:得)?最多|里程最多|公里最多", re.I)
+FRESH_S = 600            # an older position is too old for "closest"
+MAX_SEGMENT_KMH = 150    # GPS jumps do not count as kilometres driven
+
+L = {
+    "where": {"en": "{name}: {age} ago at {lat:.5f}, {lng:.5f}. {orders} open orders{nxt}.",
+              "zh": "{name}：{age}前在 {lat:.5f}, {lng:.5f}。未送订单 {orders} 单{nxt}。"},
+    "where_next": {"en": "; next stop {customer} ({km:.1f} km away)",
+                   "zh": "；下一站 {customer}（距离 {km:.1f} 公里）"},
+    "where_none": {"en": "{name} has not sent a GPS position yet.", "zh": "{name} 还没有发送 GPS 位置。"},
+    "closest_head": {"en": "Closest to {target}:", "zh": "离 {target} 最近的司机："},
+    "closest_line": {"en": "• {name}: {km:.1f} km (GPS {age} ago)", "zh": "• {name}：{km:.1f} 公里（GPS {age}前）"},
+    "closest_none": {"en": "No driver has a fresh GPS position right now.", "zh": "现在没有司机有最新的 GPS 位置。"},
+    "no_target": {"en": "I can't find an order or customer called \"{target}\".",
+                  "zh": "找不到叫“{target}”的订单或客户。"},
+    "most_head": {"en": "Distance driven today:", "zh": "今天的行驶里程："},
+    "most_line": {"en": "• {name}: {km:.1f} km", "zh": "• {name}：{km:.1f} 公里"},
+    "most_none": {"en": "No driver has GPS points today yet.", "zh": "今天还没有司机的 GPS 记录。"},
+}
+
+
+def _age(seconds, lang):
+    s = max(0, int(seconds))
+    if s < 60:
+        return f"{s} 秒" if lang == "zh" else f"{s} s"
+    return f"{s // 60} 分钟" if lang == "zh" else f"{s // 60} min"
+
+
+def km_by_driver(rows) -> dict:
+    """rows [(driver_id, ts, lat, lng, ...)] in time order → {driver_id: km}, jumps ignored."""
+    by = {}
+    for r in rows:
+        by.setdefault(r[0], []).append((r[1], r[2], r[3]))
+    out = {}
+    for uid, pts in by.items():
+        if len(pts) < 2:
+            continue
+        a = np.array(pts, dtype=float)
+        d = dist_m(a[:-1, 1], a[:-1, 2], a[1:, 1], a[1:, 2])
+        dt = np.maximum(np.diff(a[:, 0]), 1e-6)
+        out[uid] = float(d[d / dt * 3.6 <= MAX_SEGMENT_KMH].sum()) / 1000
+    return out
+
+
+@register
+class Questions(Skill):
+    name = "questions"
+
+    def answer(self, text, now):
+        import fileapp as app
+        import owner_ai
+        lang = owner_ai.reply_lang(text)
+        drivers = [u for u in app.users.all() if u.get("role", "driver") == "driver" and u.get("status") == "approved"]
+
+        def reply(topic, body):
+            return {"action": "answer", "topic": topic, "lang": lang, "reply": body}
+
+        if MOST.search(text):
+            midnight = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+            km = km_by_driver(app.point_store().since(midnight))
+            names = {u["id"]: u["name"] for u in drivers}
+            ranked = sorted(((k, names[u]) for u, k in km.items() if u in names), reverse=True)
+            if not ranked:
+                return reply("gps_most", L["most_none"][lang])
+            lines = [L["most_head"][lang]] + [L["most_line"][lang].format(name=n, km=k) for k, n in ranked[:5]]
+            return reply("gps_most", "\n".join(lines))
+
+        m = CLOSEST.search(text)
+        if m:
+            target = next(g for g in m.groups() if g).strip(" ?？\"'“”")
+            t = target.lower()
+            orders = sorted(app.store.all(), key=lambda o: (not o.is_open, -o.created_at))
+            o = next((o for o in orders if o.id.lower() == t), None) or \
+                next((o for o in orders if t and t in (o.customer_name or "").lower()), None)
+            if not o:
+                return reply("gps_closest", L["no_target"][lang].format(target=target))
+            fresh = [(float(dist_m(u["lat"], u["lng"], o.lat, o.lng)) / 1000, u) for u in drivers
+                     if u.get("lat") is not None and now - (u.get("located_at") or 0) <= FRESH_S]
+            if not fresh:
+                return reply("gps_closest", L["closest_none"][lang])
+            fresh.sort(key=lambda x: x[0])
+            lines = [L["closest_head"][lang].format(target=o.customer_name or o.id)]
+            lines += [L["closest_line"][lang].format(name=u["name"], km=k, age=_age(now - u["located_at"], lang))
+                      for k, u in fresh[:3]]
+            return reply("gps_closest", "\n".join(lines))
+
+        m = WHERE.search(text.strip())
+        if m:
+            who = next(g for g in m.groups() if g).strip(" ?？").lower()
+            u = next((u for u in drivers if u["name"].lower() == who), None) or \
+                next((u for u in drivers if who and (who in u["name"].lower() or u["name"].lower() in who)), None)
+            if not u:
+                return None                  # not a driver's name: let the rest of the owner AI handle it
+            if u.get("lat") is None:
+                return reply("gps_where", L["where_none"][lang].format(name=u["name"]))
+            mine = [o for o in app.store.all() if o.is_open and o.driver_id == u["id"]]
+            nxt = ""
+            if mine:
+                o = min(mine, key=lambda o: (o.sequence or 99, o.created_at))
+                nxt = L["where_next"][lang].format(customer=o.customer_name,
+                                                   km=float(dist_m(u["lat"], u["lng"], o.lat, o.lng)) / 1000)
+            return reply("gps_where", L["where"][lang].format(
+                name=u["name"], age=_age(now - (u.get("located_at") or now), lang),
+                lat=u["lat"], lng=u["lng"], orders=len(mine), nxt=nxt))
+        return None
+
+

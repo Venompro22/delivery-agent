@@ -93,6 +93,10 @@
       <button type="button" id="tg-connect" onclick="connectTelegram()">Connect Telegram bot</button>
       <div id="tg-result" class="hint"></div>
     </details>
+    <details class="manual-order" id="gps-agent" open>
+      <summary>GPS agent</summary>
+      <div id="gps-events" class="gps-events hint">No GPS events yet</div>
+    </details>
     {% endif %}
     <div id="error" class="error"></div>
     <div id="toast" class="toast"></div>
@@ -1382,6 +1386,23 @@ const INTENT_NAMES = {new_order: 'New order', cancel: 'Cancel', question: 'Quest
 
     refresh();
     setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+
+    // 📍 Owner only: the GPS agent's last 10 events (lost / weak / frozen GPS, fake GPS, long stops, arrivals)
+    async function loadGpsEvents() {
+      const box = document.getElementById('gps-events');
+      if (!box) return;
+      try {
+        const d = await (await api('/api/gps-agent/events')).json();
+        if (!d.ok) return;
+        const zh = document.documentElement.lang === 'zh';
+        box.innerHTML = d.events.length ? d.events.map(e =>
+          `<div class="gps-ev ${esc(e.severity)}"><span class="gps-at">${esc(new Date(e.at * 1000)
+            .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}))}</span>${esc(zh ? e.message_zh : e.message_en)}</div>`
+        ).join('') : esc(zh ? '还没有 GPS 事件' : 'No GPS events yet');
+      } catch (e) { /* offline: keep the last list */ }
+    }
+    loadGpsEvents();
+    setInterval(() => { if (!document.hidden) loadGpsEvents(); }, 30000);
     if (window.isSecureContext && navigator.permissions) {
       navigator.permissions.query({name: 'geolocation'})
         .then(p => { if (p.state === 'granted') locateOnce(); })

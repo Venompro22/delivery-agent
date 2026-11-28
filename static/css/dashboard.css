@@ -301,3 +301,11 @@ button:hover { background: var(--accent-hover); }
 .pick-empty { color: var(--muted); font-size: 12px; padding: 6px 0; }
 .pick-total { font-size: 13px; font-weight: 600; color: var(--accent); margin: 6px 0; }
 input:disabled { opacity: .5; }
+
+/* GPS agent card (owner): last 10 events */
+.gps-events { display: grid; gap: 4px; }
+.gps-ev { font-size: 12px; line-height: 1.35; padding-left: 8px; border-left: 3px solid var(--border, #2a2e37); }
+.gps-ev.warn { border-left-color: #f5a524; }
+.gps-ev.alert { border-left-color: #e5484d; }
+.gps-ev.info { border-left-color: #3b82f6; }
+.gps-at { opacity: .65; margin-right: 6px; font-variant-numeric: tabular-nums; }

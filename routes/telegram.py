@@ -8,6 +8,7 @@ import owner_ai
 import re
 
 import fileapp as core
+import gps_agent
 
 
 TELEGRAM_ENV = ("TELEGRAM_TOKEN", "TELEGRAM_WEBHOOK_SECRET", "TELEGRAM_CHAT_ID")
@@ -98,7 +99,7 @@ def telegram_webhook():
     if not text:
         return jsonify({"ok": True})
     lang = owner_ai.reply_lang(text)
-    question = owner_ai.answer(text, core.stats_data, core.late_now)
+    question = gps_agent.answer(text) or owner_ai.answer(text, core.stats_data, core.late_now)
     if question:
         send(question["reply"])
         return jsonify({"ok": True})

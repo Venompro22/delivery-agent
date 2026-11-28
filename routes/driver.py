@@ -11,6 +11,7 @@ import os
 import time
 
 import fileapp as core
+import gps_agent
 
 
 @core.app.route("/drivers")
@@ -131,7 +132,7 @@ def update_driver_location():
         core.users.set_location(uid, lat, lng, at)    # 📍 this driver's own position (newest point)
         kept = []
         for p_lat, p_lng, p_at, p_acc in good:   # every good point goes to the trail
-            t = core._remember_trail(uid, p_lat, p_lng, p_at)
+            t = core._remember_trail(uid, p_lat, p_lng, p_at, p_acc)
             if t is not None:
                 kept.append((uid, p_lat, p_lng, p_acc, t))
         core.point_store().add_many(kept)        # one write per request; survives a restart
@@ -144,6 +145,15 @@ def update_driver_location():
                 core.point_store().add_many([("default", lat, lng, None, t)])
         core._move_demo_near(lat, lng)
     return jsonify({"ok": True, "accepted": len(good), "rejected": rejected})
+
+
+@core.app.route("/api/gps-agent/events")
+@core.login_required
+def gps_agent_events():
+    """The dashboard's "GPS agent" card: the last 10 events. Real owner only (never demo visitors)."""
+    if core.current_role() != "owner":
+        return jsonify({"ok": False, "error": "owner only"}), 403
+    return jsonify({"ok": True, "events": gps_agent.event_store().recent(10)})
 
 
 @core.app.route("/api/driver/mark-seen", methods=["POST"])
@@ -274,18 +284,28 @@ def cleanup_points(now=None) -> int:
     return core.point_store().delete_before((now or time.time()) - POINTS_KEEP_S)
 
 
+AGENT_TICK_S = 10                 # the GPS agent runs every 10 s ...
+WATCH_EVERY_TICKS = 6             # ... the older minute watch (lost/stopped/late) every 6th tick
+
+
 def _gps_watch_loop():
-    """Every minute, in the background: check drivers and send new alerts to Telegram.
-    Once an hour it also deletes old GPS points."""
+    """In the background: the GPS agent every 10 s, the minute watch every minute,
+    both sending new alerts to Telegram. Once an hour it also deletes old GPS points."""
     import alerts
-    cleaned_at = 0.0
+    cleaned_at, ticks = 0.0, 0
     while True:
-        time.sleep(60)
+        time.sleep(AGENT_TICK_S)
+        ticks += 1
         try:
-            for msg in core.gps_watch():
-                alerts._telegram(msg)
-        except Exception as e:                    # never let the watch crash the app
-            print(f"GPS watch failed: {e}", flush=True)
+            gps_agent.run_tick(alerts._telegram)
+        except Exception as e:                    # never let the agent crash the app
+            print(f"GPS agent failed: {e}", flush=True)
+        if ticks % WATCH_EVERY_TICKS == 0:
+            try:
+                for msg in core.gps_watch():
+                    alerts._telegram(msg)
+            except Exception as e:                # never let the watch crash the app
+                print(f"GPS watch failed: {e}", flush=True)
         if time.time() - cleaned_at >= POINTS_CLEAN_EVERY_S:
             cleaned_at = time.time()
             try:

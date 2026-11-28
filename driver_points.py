@@ -46,10 +46,10 @@ class DriverPointStore:
             con.close()
 
     def since(self, ts: float) -> list:
-        """[(driver_id, ts, lat, lng)] newer than ts, per driver in time order."""
+        """[(driver_id, ts, lat, lng, accuracy)] newer than ts, in time order."""
         con = db.connect(self.path)
         try:
-            rows = con.execute("SELECT driver_id, ts, lat, lng FROM driver_points WHERE ts >= ? "
+            rows = con.execute("SELECT driver_id, ts, lat, lng, accuracy FROM driver_points WHERE ts >= ? "
                                "ORDER BY ts, id", (ts,)).fetchall()
         finally:
             con.close()

@@ -122,6 +122,7 @@
     "Connect Telegram bot": "连接 Telegram 机器人", "Settings": "设置", "Connecting…": "连接中…",
     "Connected: @": "已连接：@", "Pending updates: ": "待处理消息：", "Last error: ": "最近错误：",
     "Could not connect.": "连接失败。",
+    "GPS agent": "GPS 助手", "No GPS events yet": "还没有 GPS 事件",
     "Search products": "搜索商品", "No matching products": "没有匹配的商品", "Total ¥": "合计 ¥",
   };
   const PAIRS = Object.entries(ZH).sort((a, b) => b[0].length - a[0].length);

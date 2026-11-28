@@ -17,6 +17,7 @@ import requests
 import time
 
 import fileapp as core
+import gps_agent
 
 
 @core.app.route("/me")
@@ -255,13 +256,13 @@ ARRIVED_KM = 0.08          # driver this close to the next stop = arrived
 ARRIVED_FRESH_S = 120      # older GPS than this proves nothing
 
 
-def driver_has_arrived(order, routed) -> bool:
+def driver_has_arrived(order, routed, now=None) -> bool:
     """True when this order is the driver's next stop and their fresh GPS is right there."""
     from geo import haversine_km
     if not routed or routed.sequence != 1 or not order.driver_id:
         return False
     u = core.users.get(order.driver_id) or {}
-    if u.get("lat") is None or time.time() - (u.get("located_at") or 0) > core.ARRIVED_FRESH_S:
+    if u.get("lat") is None or (now or time.time()) - (u.get("located_at") or 0) > core.ARRIVED_FRESH_S:
         return False
     return haversine_km(u["lat"], u["lng"], order.lat, order.lng) <= ARRIVED_KM
 
@@ -282,16 +283,17 @@ def track_payload(order_id, order) -> dict:
     same_driver = [o for o in core.orders_for_request() if o.driver_id == order.driver_id]
     route = optimize_route(core.driver_for(order.driver_id), same_driver, core.geo)
     me = next((o for o in route if o.id == order_id), None)
+    eta = (gps_agent.live_eta(order_id) or me.eta_epoch) if me else None   # the driver's real speed first
     return ({
         "ok": True,
         "status": "on_the_way",
-        "arrived": driver_has_arrived(order, me),
+        "arrived": driver_has_arrived(order, me) or gps_agent.is_arrived(order_id),
         "name": order.customer_name,
         "position": me.sequence if me else None,
         "stops_before": (me.sequence - 1) if me else None,
-        "eta": core.fmt(me.eta_epoch) if me else "--",
+        "eta": core.fmt(eta) if me else "--",
         "promise": core.fmt(order.promised_by) if order.promised_by else None,
-        "eta_epoch": me.eta_epoch if me else None,     # raw seconds, for the live countdown
+        "eta_epoch": eta if me else None,     # raw seconds, for the live countdown
         "promised_epoch": order.promised_by,
         "created_at": order.created_at,
         "note": core.public_note(order),
@@ -351,12 +353,12 @@ TRAIL_SAVE_MAX = 300       # points kept with a delivered order
 # order id -> last time this order was seen NOT being its driver's next stop (customer polls and the
 # minute GPS watch both record it). ponytail: in memory; a restart only shortens trails.
 _NOT_NEXT_AT = {}
-_TRAILS = {}               # driver id (or "default") -> deque of (time, lat, lng); cache of driver_points
+_TRAILS = {}               # driver id (or "default") -> deque of (time, lat, lng, accuracy); cache of driver_points
 TRAIL_REBUILD_S = 24 * 3600    # on start, the cache is rebuilt from the last 24 h of driver_points
 _ROAD_LINES = OrderedDict()
 
 
-def _remember_trail(key, lat, lng, at=None):
+def _remember_trail(key, lat, lng, at=None, acc=None):
     """Add a point to the in-memory trail. Returns its time when kept, None when skipped,
     so the caller stores exactly the kept points in driver_points."""
     q = core._TRAILS.setdefault(key, deque(maxlen=TRAIL_MAX_POINTS))
@@ -364,7 +366,7 @@ def _remember_trail(key, lat, lng, at=None):
     if q and at < q[-1][0]:
         return None                              # older than the trail's end: would draw a zigzag
     if not q or abs(q[-1][1] - lat) > 1e-5 or abs(q[-1][2] - lng) > 1e-5:
-        q.append((at, lat, lng))
+        q.append((at, lat, lng, acc))
         return at
     return None
 
@@ -374,8 +376,8 @@ def restore_trails(now=None) -> int:
     Same rules as live points; the privacy filters run later, when a trail is read."""
     now = now or time.time()
     n = 0
-    for key, at, lat, lng in core.point_store().since(now - TRAIL_REBUILD_S):
-        n += core._remember_trail(key, lat, lng, at) is not None
+    for key, at, lat, lng, acc in core.point_store().since(now - TRAIL_REBUILD_S):
+        n += core._remember_trail(key, lat, lng, at, acc) is not None
     return n
 
 
@@ -487,12 +489,13 @@ def my_live():
                    else [core.driver.lat, core.driver.lng] if is_next and demo else None)
             if drv and o.driver_id and _near(_previous_door(o, now), drv):
                 drv = None                       # still at the previous customer's door: not shown
+            eta = (gps_agent.live_eta(o.id, now) or me.eta_epoch) if me else None   # real speed first
             item.update({
-                "eta": core.fmt(me.eta_epoch) if me else "--",
-                "eta_epoch": me.eta_epoch if me else None,
+                "eta": core.fmt(eta) if me else "--",
+                "eta_epoch": eta,
                 "stops_before": (me.sequence - 1) if me else None,
                 "promise": core.fmt(o.promised_by) if o.promised_by else None,
-                "arrived": driver_has_arrived(o, me),
+                "arrived": driver_has_arrived(o, me) or gps_agent.is_arrived(o.id),
                 "next": is_next,
                 "driver": drv,
                 "driver_age_s": round(now - (u.get("located_at") or 0)) if u and drv else None,

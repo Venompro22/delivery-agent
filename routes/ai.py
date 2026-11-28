@@ -16,6 +16,7 @@ import re
 import time
 
 import fileapp as core
+import gps_agent
 
 
 @core.app.route("/api/parse", methods=["POST"])
@@ -41,7 +42,9 @@ def agent_message():
         return core.bad_request("text is too long")
 
     # 💬 An owner question about the numbers ("今天收入多少?") is answered from the stats
-    question = owner_ai.answer(text, core.stats_data, core.late_now)
+    # GPS questions ("where is Ahmed") only for the real owner: demo visitors never see real drivers
+    question = ((gps_agent.answer(text) if core.current_role() == "owner" else None)
+                or owner_ai.answer(text, core.stats_data, core.late_now))
     if question:
         return jsonify(question)
 

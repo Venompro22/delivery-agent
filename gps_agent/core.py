@@ -1,0 +1,289 @@
+"""
+GPS agent: a local, rule-based watcher (no external AI, no network inside a tick).
+
+Every 10 s the background loop calls tick(): it builds ONE snapshot of the drivers, their
+recent GPS points (the in-memory trail cache, rebuilt from driver_points on start), the open
+orders and each driver's route, then runs every registered skill on it. Skills return Events;
+events are de-duplicated (same driver + kind once per 10 min), stored in gps_events and the
+important ones are sent to the owner on Telegram (English + Chinese).
+
+Adding a skill = adding one file in gps_agent/skills/ that subclasses Skill with @register.
+"""
+from __future__ import annotations
+
+import importlib
+import json
+import pkgutil
+import re
+import time
+from dataclasses import dataclass, field
+
+import db
+
+DEDUP_S = 600                  # the same driver + kind is reported at most once per 10 min
+POINTS_WINDOW_S = 900          # skills see the last 15 min of points
+TELEGRAM_SEVERITIES = ("warn", "alert")     # "info" events (e.g. arrivals) only go to the card
+PHONE_RE = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
+
+
+@dataclass
+class Event:
+    driver_id: str
+    kind: str
+    severity: str                   # "info" | "warn" | "alert"
+    message_en: str
+    message_zh: str
+    data: dict = field(default_factory=dict)
+    demo: bool = False              # demo driver/orders: acted on, never stored or sent
+    at: float = 0.0
+
+
+@dataclass
+class DriverState:
+    id: str
+    name: str
+    lat: float | None
+    lng: float | None
+    located_at: float | None
+    points: list                    # [(t, lat, lng, accuracy or None)], oldest first
+    route: list                     # this driver's open orders, routed (sequence 1 = next stop)
+    demo: bool = False
+
+    @property
+    def next_stop(self):
+        return self.route[0] if self.route else None
+
+
+@dataclass
+class State:
+    now: float
+    drivers: dict                   # id -> DriverState
+    open_orders: list
+
+
+class Skill:
+    """A skill looks at the snapshot and returns events. act() runs for each event it returned
+    (before de-duplication), answer() lets a skill reply to an owner question."""
+    name = "skill"
+
+    def check(self, state: State, now: float) -> list:
+        return []
+
+    def act(self, event: Event) -> None:
+        return None
+
+    def answer(self, text: str, now: float):
+        return None
+
+
+REGISTRY: list = []
+
+
+def register(cls):
+    """Class decorator: one instance of every skill, in import order."""
+    if not any(type(s) is cls for s in REGISTRY):
+        REGISTRY.append(cls())
+    return cls
+
+
+def load_skills() -> list:
+    """Import every module in gps_agent/skills (each registers itself)."""
+    from gps_agent import skills
+    for m in sorted(pkgutil.iter_modules(skills.__path__), key=lambda m: m.name):
+        if not m.name.startswith("_"):
+            importlib.import_module(f"gps_agent.skills.{m.name}")
+    return REGISTRY
+
+
+def skill(name: str):
+    return next(s for s in load_skills() if s.name == name)
+
+
+# ---------- What the customer views read (written by the arrival / live_eta skills) ----------
+ARRIVED: dict = {}             # order id -> time the driver was confirmed at the door (30 s)
+LIVE_ETA: dict = {}            # order id -> (eta epoch, computed at)
+LIVE_ETA_FRESH_S = 60
+
+
+def is_arrived(order_id: str) -> bool:
+    return order_id in ARRIVED
+
+
+def live_eta(order_id: str, now: float | None = None):
+    """The ETA from the driver's real speed, or None (then the normal ETA is used)."""
+    hit = LIVE_ETA.get(order_id)
+    if hit and (now or time.time()) - hit[1] <= LIVE_ETA_FRESH_S:
+        return hit[0]
+    return None
+
+
+# ---------- Snapshot ----------
+_offline_geo = None
+
+
+def offline_geo():
+    """Straight-line distances only: a tick never calls a map API."""
+    global _offline_geo
+    if _offline_geo is None:
+        from geo import GeoService
+        _offline_geo = GeoService()
+        _offline_geo.use_amap = _offline_geo.use_ors = False
+    return _offline_geo
+
+
+def is_demo_order(o, tag: str) -> bool:
+    return (o.note or "").startswith(tag)
+
+
+def build_state(now: float | None = None) -> State:
+    import fileapp as app
+    from models import Driver, OrderStatus
+    from optimizer import optimize_route
+    now = now or time.time()
+    since = now - POINTS_WINDOW_S
+    open_orders = [o for o in app.store.all() if o.status == OrderStatus.PENDING]
+    by_driver = {}
+    for o in open_orders:
+        by_driver.setdefault(o.driver_id, []).append(o)
+
+    def recent(key):
+        return [p if len(p) == 4 else (*p, None) for p in app._TRAILS.get(key, ()) if p[0] >= since]
+
+    drivers = {}
+    for u in app.users.all():
+        if u.get("role", "driver") != "driver" or u.get("status") != "approved":
+            continue
+        mine = by_driver.get(u["id"], [])
+        start = Driver(name=u["name"], lat=u["lat"], lng=u["lng"]) if u.get("lat") is not None else app.driver
+        route = optimize_route(start, mine, offline_geo(), start_time=now) if mine else []
+        drivers[u["id"]] = DriverState(u["id"], u["name"], u.get("lat"), u.get("lng"), u.get("located_at"),
+                                       recent(u["id"]), route,
+                                       demo=bool(mine) and all(is_demo_order(o, app.DEMO_TAG) for o in mine))
+    # The demo driver: the shop's default start point drives the unassigned demo orders.
+    demo_orders = [o for o in by_driver.get(None, []) if is_demo_order(o, app.DEMO_TAG)]
+    if demo_orders:
+        route = optimize_route(app.driver, demo_orders, offline_geo(), start_time=now)
+        drivers["default"] = DriverState("default", app.driver.name, app.driver.lat, app.driver.lng, None,
+                                         recent("default"), route, demo=True)
+    return State(now, drivers, open_orders)
+
+
+# ---------- Events: de-duplication, storage, sending ----------
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS gps_events (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    at         REAL NOT NULL,
+    driver_id  TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    severity   TEXT NOT NULL,
+    message_en TEXT NOT NULL,
+    message_zh TEXT NOT NULL,
+    data       TEXT NOT NULL DEFAULT '{}'
+)
+"""
+INDEXES = ("CREATE INDEX IF NOT EXISTS gps_events_at ON gps_events (at)",                       # last N
+           "CREATE INDEX IF NOT EXISTS gps_events_dedup ON gps_events (driver_id, kind, at)")   # restart dedup
+
+
+class EventStore:
+    def __init__(self, path: str):
+        self.path = path
+        self.last = {}                       # (driver_id, kind) -> last stored time (cache of the table)
+        con = db.connect(path)
+        try:
+            con.execute(SCHEMA)
+            for ix in INDEXES:
+                con.execute(ix)
+            con.commit()
+        finally:
+            con.close()
+
+    def last_at(self, driver_id: str, kind: str) -> float:
+        key = (driver_id, kind)
+        if key not in self.last:             # first look after a start: ask the table once
+            con = db.connect(self.path)
+            try:
+                row = con.execute("SELECT MAX(at) FROM gps_events WHERE driver_id = ? AND kind = ?",
+                                  key).fetchone()
+            finally:
+                con.close()
+            self.last[key] = (row[0] if row else None) or 0.0
+        return self.last[key]
+
+    def add(self, e: Event) -> None:
+        con = db.connect(self.path)
+        try:
+            con.execute("INSERT INTO gps_events (at, driver_id, kind, severity, message_en, message_zh, data) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (e.at, e.driver_id, e.kind, e.severity, e.message_en, e.message_zh,
+                         json.dumps(e.data, ensure_ascii=False)))
+            con.commit()
+        finally:
+            con.close()
+        self.last[(e.driver_id, e.kind)] = e.at
+
+    def recent(self, limit: int = 10) -> list:
+        con = db.connect(self.path)
+        try:
+            rows = con.execute("SELECT at, driver_id, kind, severity, message_en, message_zh FROM gps_events "
+                               "ORDER BY at DESC, id DESC LIMIT ?", (limit,)).fetchall()
+        finally:
+            con.close()
+        keys = ("at", "driver_id", "kind", "severity", "message_en", "message_zh")
+        return [dict(zip(keys, r, strict=False)) for r in rows]
+
+
+_events = None
+
+
+def event_store() -> EventStore:
+    """gps_events in the same database as the orders (follows store.path for tests)."""
+    global _events
+    import os
+
+    import fileapp as app
+    path = getattr(app.store, "path", os.path.join(app.HERE, "orders.db"))
+    if _events is None or _events.path != path:
+        _events = EventStore(path)
+    return _events
+
+
+def telegram_text(e: Event) -> str:
+    """English + Chinese, never a phone number (skills never put addresses in messages)."""
+    return PHONE_RE.sub("", f"📍 GPS agent: {e.message_en}\n{e.message_zh}")
+
+
+def tick(now: float | None = None) -> list:
+    """Run every skill once. Returns the new (stored) events that should go to Telegram;
+    the caller sends them, so the network is never part of a tick."""
+    now = now or time.time()
+    state = build_state(now)
+    store, out = event_store(), []
+    for s in load_skills():
+        for e in s.check(state, now) or []:
+            e.at = e.at or now
+            s.act(e)
+            if e.demo:
+                continue                     # demo drivers / demo orders: never stored or sent
+            if now - store.last_at(e.driver_id, e.kind) < DEDUP_S:
+                continue
+            store.add(e)
+            if e.severity in TELEGRAM_SEVERITIES:
+                out.append(e)
+    return out
+
+
+def run_tick(send) -> None:
+    """One background tick: the skills, then Telegram for whatever is new."""
+    for e in tick():
+        send(telegram_text(e))
+
+
+def answer(text: str, now: float | None = None):
+    """The first skill that recognises an owner question answers it (dict like owner_ai.answer)."""
+    now = now or time.time()
+    for s in load_skills():
+        reply = s.answer(text, now)
+        if reply:
+            return reply
+    return None
