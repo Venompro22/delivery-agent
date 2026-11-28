@@ -323,3 +323,12 @@ def test_owner_driving_themselves_counts_in_most_km(client):
     assert r["topic"] == "gps_most" and "You (owner): 2.0 km" in r["reply"]
     r = client.post("/api/agent", json={"text": "今天谁跑得最多？"}).get_json()
     assert "你（店主）" in r["reply"]
+
+
+def test_driver_standing_still_shows_zero_km_not_no_gps(client):
+    """A parked phone stores a single point: the driver is listed with 0.0 km."""
+    login(client, "owner-pass")
+    a = driver("Ahmed")
+    fileapp.point_store().add_many([(a, BASE[0], BASE[1], 5, time.time() - 30)])
+    r = client.post("/api/agent", json={"text": "who drove the most today?"}).get_json()
+    assert r["topic"] == "gps_most" and "Ahmed: 0.0 km" in r["reply"]

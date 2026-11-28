@@ -53,6 +53,7 @@ def km_by_driver(rows) -> dict:
     out = {}
     for uid, pts in by.items():
         if len(pts) < 2:
+            out[uid] = 0.0                       # GPS on but standing still: 0 km, not "no GPS"
             continue
         a = np.array(pts, dtype=float)
         d = dist_m(a[:-1, 1], a[:-1, 2], a[1:, 1], a[1:, 2])
