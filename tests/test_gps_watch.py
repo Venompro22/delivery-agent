@@ -1,4 +1,5 @@
-"""GPS watch: one Telegram alert per real problem, never spam."""
+"""GPS watch (minute loop): late-order alerts, once each. GPS lost / driver stopped are the GPS
+agent's job now (signal_guard, stop_detector), so the old watch must stay quiet about them."""
 import time
 
 import db
@@ -25,43 +26,16 @@ def give_order(uid, lat=30.30, lng=119.80, **kw):
     return fileapp.store.add(Order(customer_name="Li", lat=lat, lng=lng, driver_id=uid, **kw))
 
 
-def test_gps_lost_alerts_once(client, monkeypatch):
+def test_old_watch_no_longer_alerts_gps_lost_or_stopped(client, monkeypatch):
     fresh_watch(monkeypatch)
     now = time.time()
-    uid = driver_at(30.25, 119.72, now - 600)
-    give_order(uid)
-    assert any("GPS lost" in m for m in fileapp.gps_watch(now))
-    assert not any("GPS lost" in m for m in fileapp.gps_watch(now + 60))       # no spam
-
-
-def test_stopped_driver_alerts(client, monkeypatch):
-    fresh_watch(monkeypatch)
-    now = time.time()
-    uid = driver_at(30.25, 119.72, now)
-    give_order(uid)
+    lost = driver_at(30.25, 119.72, now - 600)                                   # 10 min without GPS
+    give_order(lost)
     assert fileapp.gps_watch(now) == []
+    driver_at(30.25, 119.72, now)
+    fileapp.gps_watch(now)
     driver_at(30.25, 119.72, now + 700)                                         # same spot, fresh GPS
-    assert any("stopped" in m for m in fileapp.gps_watch(now + 700))
-
-
-def test_moving_driver_is_fine(client, monkeypatch):
-    fresh_watch(monkeypatch)
-    now = time.time()
-    uid = driver_at(30.25, 119.72, now)
-    give_order(uid)
-    fileapp.gps_watch(now)
-    driver_at(30.252, 119.72, now + 700)                                        # ~220 m further
     assert fileapp.gps_watch(now + 700) == []
-
-
-def test_waiting_at_a_customer_door_is_fine(client, monkeypatch):
-    fresh_watch(monkeypatch)
-    now = time.time()
-    uid = driver_at(30.25, 119.72, now)
-    give_order(uid, lat=30.2505, lng=119.72)                                    # ~55 m away
-    fileapp.gps_watch(now)
-    driver_at(30.25, 119.72, now + 700)
-    assert not any("stopped" in m for m in fileapp.gps_watch(now + 700))
 
 
 def test_late_order_alerts_once(client, monkeypatch):
@@ -71,10 +45,3 @@ def test_late_order_alerts_once(client, monkeypatch):
     give_order(uid, promised_by=now - 60)
     assert any("Running late" in m for m in fileapp.gps_watch(now))
     assert not any("Running late" in m for m in fileapp.gps_watch(now + 60))
-
-
-def test_driver_without_orders_is_not_watched(client, monkeypatch):
-    fresh_watch(monkeypatch)
-    now = time.time()
-    driver_at(30.25, 119.72, now - 600)
-    assert fileapp.gps_watch(now) == []

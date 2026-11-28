@@ -285,3 +285,28 @@ def test_events_card_api_is_owner_only(client):
 def test_adding_a_skill_is_one_file():
     names = [s.name for s in gps_agent.load_skills()]
     assert names == ["arrival", "fake_gps", "live_eta", "questions", "signal_guard", "stop_detector"]
+
+
+def test_one_lost_gps_situation_sends_exactly_one_telegram_message(client, monkeypatch):
+    """The real background loop for ~10 minutes: agent every 10 s, old minute watch every 6th tick."""
+    import alerts
+    import routes.driver
+    uid = driver()
+    order(uid)                                                     # no promise: no late alert either
+    clock = [time.time()]
+    at(uid, *BASE, clock[0] - 90)                                  # lost, and stays lost
+    sent, ticks = [], [0]
+
+    def sleep(s):
+        ticks[0] += 1
+        if ticks[0] > 59:                                          # 59 ticks: just under the 10 min dedup
+            raise SystemExit
+        clock[0] += s
+
+    monkeypatch.setattr(routes.driver.time, "sleep", sleep)
+    monkeypatch.setattr(core.time, "time", lambda: clock[0])       # same module object: one fake clock
+    monkeypatch.setattr(alerts, "_telegram", sent.append)
+    monkeypatch.setattr(routes.driver, "cleanup_points", lambda now=None: 0)
+    with pytest.raises(SystemExit):
+        routes.driver._gps_watch_loop()
+    assert len(sent) == 1 and "no GPS" in sent[0] and "没有 GPS" in sent[0]
