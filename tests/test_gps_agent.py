@@ -332,3 +332,37 @@ def test_driver_standing_still_shows_zero_km_not_no_gps(client):
     fileapp.point_store().add_many([(a, BASE[0], BASE[1], 5, time.time() - 30)])
     r = client.post("/api/agent", json={"text": "who drove the most today?"}).get_json()
     assert r["topic"] == "gps_most" and "Ahmed: 0.0 km" in r["reply"]
+
+
+def test_english_question_with_chinese_name_gets_english_reply(client):
+    login(client, "owner-pass")
+    a = driver("Ahmed")
+    order(a, north_m=1500, name="李娜")
+    at(a, *BASE, time.time() - 20)
+    r = client.post("/api/agent", json={"text": "who is closest to 李娜?"}).get_json()
+    assert r["topic"] == "gps_closest" and r["lang"] == "en" and r["reply"].startswith("Closest to 李娜")
+    r = client.post("/api/agent", json={"text": "谁离李娜最近？"}).get_json()
+    assert r["lang"] == "zh"
+
+
+def test_name_stops_at_the_question_mark(client):
+    login(client, "owner-pass")
+    a = driver("Ahmed")
+    order(a, north_m=1500, name="李娜")
+    at(a, *BASE, time.time() - 20)
+    r = client.post("/api/agent", json={"text": "who is closest to 李娜? and who drove the most today?"}).get_json()
+    assert r["topic"] in ("gps_closest", "gps_most")
+    assert "找不到" not in r["reply"] and "can't find" not in r["reply"]
+
+
+def test_where_gives_a_map_link_not_raw_coordinates(client):
+    login(client, "owner-pass")
+    a = driver("Ahmed")
+    at(a, *BASE, time.time() - 20)
+    r = client.post("/api/agent", json={"text": "where is Ahmed?"}).get_json()
+    assert "https://uri.amap.com/marker?position=" in r["reply"] and "coordinate=wgs84" in r["reply"]
+
+
+def test_help_lists_gps_questions():
+    import owner_ai
+    assert "where is" in owner_ai.HELP["en"] and "在哪里" in owner_ai.HELP["zh"]

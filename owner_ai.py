@@ -319,10 +319,12 @@ class PendingActions:
 HELP = {
     "zh": "可以问我：今天收入多少？本周收入？几单迟到？最好的司机？什么卖得最好？\n"
           "或者下指令：李明 已付款 微信 · 取消 王芳 · 把李明分配给Ahmed · 王芳 价格 30 · "
-          "添加产品 矿泉水 2元/瓶 · 配送费 5",
+          "添加产品 矿泉水 2元/瓶 · 配送费 5\n"
+          "GPS：Ahmed在哪里？· 谁离李明最近？· 今天谁跑得最多？",
     "en": "Ask me: revenue today? this week? late orders? best driver? top products?\n"
           "Or give a command: mark Karim paid wechat · cancel Karim · assign Karim to Ahmed · "
-          "Karim price 30 · add product Water 2 yuan bottle · delivery fee 5",
+          "Karim price 30 · add product Water 2 yuan bottle · delivery fee 5\n"
+          "GPS: where is Ahmed? · who is closest to Karim? · who drove the most today?",
 }
 BUTTONS = {"zh": ("确认", "取消"), "en": ("Confirm", "Cancel")}
 DROPPED = {"zh": "已取消，什么都没改。", "en": "Cancelled, nothing changed."}

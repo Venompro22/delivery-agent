@@ -11,8 +11,8 @@ import numpy as np
 from gps_agent.core import Skill, register
 from gps_agent.geometry import dist_m
 
-WHERE = re.compile(r"\bwhere(?:'s| is| are)\s+(.+?)\s*\??$|^(.+?)\s*(?:现在)?在哪(?:里|儿)?", re.I)
-CLOSEST = re.compile(r"\b(?:who(?:'s| is)?\s+)?(?:closest|nearest)(?:\s+driver)?\s+to\s+(.+?)\s*\??$"
+WHERE = re.compile(r"\bwhere(?:'s| is| are)\s+([^?？\n]+?)\s*(?:[?？]|$)|^([^?？\n]+?)\s*(?:现在)?在哪(?:里|儿)?", re.I)
+CLOSEST = re.compile(r"\b(?:who(?:'s| is)?\s+)?(?:closest|nearest)(?:\s+driver)?\s+to\s+([^?？\n]+?)\s*(?:[?？]|$)"
                      r"|谁离(.+?)最近|离(.+?)最近的(?:司机|是谁)", re.I)
 MOST = re.compile(r"\b(?:who\s+)?(?:drove|driven|drive)\s+(?:the\s+)?(?:most|farthest|furthest)"
                   r"|\bmost\s+(?:km|kilometers|kilometres|distance)\b"
@@ -21,8 +21,8 @@ FRESH_S = 600            # an older position is too old for "closest"
 MAX_SEGMENT_KMH = 150    # GPS jumps do not count as kilometres driven
 
 L = {
-    "where": {"en": "{name}: {age} ago at {lat:.5f}, {lng:.5f}. {orders} open orders{nxt}.",
-              "zh": "{name}：{age}前在 {lat:.5f}, {lng:.5f}。未送订单 {orders} 单{nxt}。"},
+    "where": {"en": "{name}: {age} ago. {orders} open orders{nxt}.\n📍 {map}",
+              "zh": "{name}：{age}前。未送订单 {orders} 单{nxt}。\n📍 {map}"},
     "where_next": {"en": "; next stop {customer} ({km:.1f} km away)",
                    "zh": "；下一站 {customer}（距离 {km:.1f} 公里）"},
     "where_none": {"en": "{name} has not sent a GPS position yet.", "zh": "{name} 还没有发送 GPS 位置。"},
@@ -36,6 +36,20 @@ L = {
     "most_none": {"en": "No driver has GPS points today yet.", "zh": "今天还没有司机的 GPS 记录。"},
     "owner": {"en": "You (owner)", "zh": "你（店主）"},
 }
+
+
+def map_link(lat, lng, name):
+    """Gaode (Amap) link that opens the app or the web map; the points are raw phone GPS (WGS-84)."""
+    from urllib.parse import quote
+    return (f"https://uri.amap.com/marker?position={lng:.6f},{lat:.6f}"
+            f"&name={quote(str(name))}&coordinate=wgs84&callnative=1")
+
+
+def lang_without(text, name, owner_ai):
+    """Reply language from the question itself, not from the name in it:
+    "who is closest to 李娜?" is an English question."""
+    rest = text.replace(name, " ") if name else text
+    return owner_ai.reply_lang(rest)
 
 
 def _age(seconds, lang):
@@ -89,6 +103,7 @@ class Questions(Skill):
         m = CLOSEST.search(text)
         if m:
             target = next(g for g in m.groups() if g).strip(" ?？\"'“”")
+            lang = lang_without(text, target, owner_ai)
             t = target.lower()
             orders = sorted(app.store.all(), key=lambda o: (not o.is_open, -o.created_at))
             o = next((o for o in orders if o.id.lower() == t), None) or \
@@ -107,7 +122,9 @@ class Questions(Skill):
 
         m = WHERE.search(text.strip())
         if m:
-            who = next(g for g in m.groups() if g).strip(" ?？").lower()
+            who_raw = next(g for g in m.groups() if g).strip(" ?？")
+            who = who_raw.lower()
+            lang = lang_without(text, who_raw, owner_ai)
             u = next((u for u in drivers if u["name"].lower() == who), None) or \
                 next((u for u in drivers if who and (who in u["name"].lower() or u["name"].lower() in who)), None)
             if not u:
@@ -122,7 +139,7 @@ class Questions(Skill):
                                                    km=float(dist_m(u["lat"], u["lng"], o.lat, o.lng)) / 1000)
             return reply("gps_where", L["where"][lang].format(
                 name=u["name"], age=_age(now - (u.get("located_at") or now), lang),
-                lat=u["lat"], lng=u["lng"], orders=len(mine), nxt=nxt))
+                map=map_link(u["lat"], u["lng"], u["name"]), orders=len(mine), nxt=nxt))
         return None
 
 
