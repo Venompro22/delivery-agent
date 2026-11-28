@@ -310,3 +310,16 @@ def test_one_lost_gps_situation_sends_exactly_one_telegram_message(client, monke
     with pytest.raises(SystemExit):
         routes.driver._gps_watch_loop()
     assert len(sent) == 1 and "no GPS" in sent[0] and "没有 GPS" in sent[0]
+
+
+def test_owner_driving_themselves_counts_in_most_km(client):
+    """The owner's own GPS (stored as the shop's 'default' driver) is counted too."""
+    login(client, "owner-pass")
+    T = time.time()
+    start = T - 120
+    fileapp.point_store().add_many([("default", BASE[0], BASE[1], 5, start),
+                                    ("default", BASE[0] + 2000 * M_LAT, BASE[1], 5, T - 30)])
+    r = client.post("/api/agent", json={"text": "who drove the most today?"}).get_json()
+    assert r["topic"] == "gps_most" and "You (owner): 2.0 km" in r["reply"]
+    r = client.post("/api/agent", json={"text": "今天谁跑得最多？"}).get_json()
+    assert "你（店主）" in r["reply"]

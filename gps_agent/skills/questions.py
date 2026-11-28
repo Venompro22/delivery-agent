@@ -34,6 +34,7 @@ L = {
     "most_head": {"en": "Distance driven today:", "zh": "今天的行驶里程："},
     "most_line": {"en": "• {name}: {km:.1f} km", "zh": "• {name}：{km:.1f} 公里"},
     "most_none": {"en": "No driver has GPS points today yet.", "zh": "今天还没有司机的 GPS 记录。"},
+    "owner": {"en": "You (owner)", "zh": "你（店主）"},
 }
 
 
@@ -77,6 +78,7 @@ class Questions(Skill):
             midnight = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
             km = km_by_driver(app.point_store().since(midnight))
             names = {u["id"]: u["name"] for u in drivers}
+            names["default"] = L["owner"][lang]       # the owner's own GPS when they deliver themselves
             ranked = sorted(((k, names[u]) for u, k in km.items() if u in names), reverse=True)
             if not ranked:
                 return reply("gps_most", L["most_none"][lang])
