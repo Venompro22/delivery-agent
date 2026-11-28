@@ -60,11 +60,15 @@ def telegram_api(method: str, payload: dict) -> bool:
     return telegram_call(method, payload) is not None
 
 
-def _telegram(text: str) -> None:
-    """Best-effort push to the owner. Silently skipped if unset or unreachable (blocked, offline)."""
+def _telegram(text: str, buttons: list | None = None) -> None:
+    """Best-effort push to the owner. Silently skipped if unset or unreachable (blocked, offline).
+    buttons: one row of inline buttons [{"text", "callback_data"}] (GPS agent suggestions)."""
     chat_id = os.environ.get("TELEGRAM_CHAT_ID")
     if chat_id:
-        telegram_api("sendMessage", {"chat_id": chat_id, "text": text})
+        payload = {"chat_id": chat_id, "text": text}
+        if buttons:
+            payload["reply_markup"] = {"inline_keyboard": [buttons]}
+        telegram_api("sendMessage", payload)
 
 
 def notify(event: str, ip: str = "", who: str = "", detail: str = "") -> None:

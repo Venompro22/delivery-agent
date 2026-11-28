@@ -284,7 +284,9 @@ def test_events_card_api_is_owner_only(client):
 
 def test_adding_a_skill_is_one_file():
     names = [s.name for s in gps_agent.load_skills()]
-    assert names == ["arrival", "fake_gps", "live_eta", "questions", "signal_guard", "stop_detector"]
+    # live_eta first (others read its ETAs), then the suggestion skills, the rest by name, the report last
+    assert names == ["live_eta", "late_predictor", "reroute", "reassign", "arrival", "fake_gps", "off_route",
+                     "questions", "signal_guard", "stop_detector", "daily_report"]
 
 
 def test_one_lost_gps_situation_sends_exactly_one_telegram_message(client, monkeypatch):
@@ -360,7 +362,10 @@ def test_where_gives_a_map_link_not_raw_coordinates(client):
     a = driver("Ahmed")
     at(a, *BASE, time.time() - 20)
     r = client.post("/api/agent", json={"text": "where is Ahmed?"}).get_json()
-    assert "https://uri.amap.com/marker?position=" in r["reply"] and "coordinate=wgs84" in r["reply"]
+    # the long Gaode URL is not in the text any more: a link (dashboard) / an HTML <a> (Telegram)
+    assert "https://" not in r["reply"]
+    assert r["map_url"].startswith("https://uri.amap.com/marker?position=") and "coordinate=wgs84" in r["map_url"]
+    assert r["map_label"] == "📍 Open in map" and ">📍 Open in map</a>" in r["reply_html"]
 
 
 def test_help_lists_gps_questions():

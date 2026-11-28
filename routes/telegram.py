@@ -70,8 +70,10 @@ def telegram_webhook():
         return jsonify({"ok": False}), 403
     update = request.get_json(silent=True) or {}
 
-    def send(text, buttons=None):
+    def send(text, buttons=None, html=False):
         payload = {"chat_id": owner_chat, "text": text[:4000]}
+        if html:
+            payload["parse_mode"] = "HTML"           # the text is built with every name escaped
         if buttons:
             payload["reply_markup"] = {"inline_keyboard": [buttons]}
         alerts.telegram_api("sendMessage", payload)
@@ -101,7 +103,10 @@ def telegram_webhook():
     lang = owner_ai.reply_lang(text)
     question = gps_agent.answer(text) or owner_ai.answer(text, core.stats_data, core.late_now)
     if question:
-        send(question["reply"])
+        if question.get("reply_html"):
+            send(question["reply_html"], html=True)
+        else:
+            send(question["reply"])
         return jsonify({"ok": True})
     preview = core.owner_preview(text)
     if preview and preview.get("error"):

@@ -118,6 +118,8 @@ def run_owner_action(a: dict) -> tuple[bool, str]:
     """Carry out a confirmed action. Everything is checked again: the order may have
     changed between the preview and the Confirm press."""
     kind = a.get("kind")
+    if kind == "reroute":
+        return _apply_reroute(a)
     if kind == "add_product":
         fields, error = clean_product(a.get("name"), a.get("price"), a.get("unit", ""))
         if error:
@@ -137,6 +139,14 @@ def run_owner_action(a: dict) -> tuple[bool, str]:
             if not u or u["status"] != "approved":
                 return False, "unknown or not approved driver"
             order.driver_id = u["id"]
+            order.route_rank = None                   # a new driver plans their own stop order
+        elif kind == "reassign":                      # GPS agent suggestion, checked again now
+            error = _check_reassign(order, a)
+            if error:
+                return False, error
+            order.driver_id, order.route_rank = a["to_driver"], None
+            gps_agent.ARRIVED.pop(order.id, None)
+            gps_agent.LIVE_ETA.pop(order.id, None)
         elif kind == "deliver":
             if order.status != OrderStatus.PENDING:
                 return False, "order is not open"
@@ -163,6 +173,39 @@ def run_owner_action(a: dict) -> tuple[bool, str]:
         if kind == "deliver":
             core._learn_place(order)
     return True, owner_ai.DONE.get(a.get("lang"), owner_ai.DONE["en"]) + a.get("summary", "")
+
+
+def _apply_reroute(a: dict) -> tuple[bool, str]:
+    """GPS agent suggestion: the driver's open stops in this order. Only if they are still exactly
+    the driver's open orders (one delivered or added since = refuse, the plan is stale)."""
+    seq = [str(x) for x in a.get("sequence") or []]
+    uid = str(a.get("driver_id", ""))
+    open_ids = {o.id for o in core.store.all() if o.driver_id == uid and o.status == OrderStatus.PENDING}
+    if not seq or set(seq) != open_ids or len(seq) != len(open_ids):
+        return False, "the driver's open orders changed since the suggestion"
+    for rank, oid in enumerate(seq, start=1):
+        core.store.get(oid).route_rank = rank
+    core.store.save()
+    return True, owner_ai.DONE.get(a.get("lang"), owner_ai.DONE["en"]) + a.get("summary", "")
+
+
+def _check_reassign(order, a: dict) -> str | None:
+    """Why this move can no longer be done, or None. Never a delivered/cancelled order, never one
+    the driver has in hand (at its door), never to an unknown or unapproved driver."""
+    from gps_agent.skills.reassign import in_hand
+    if order.status != OrderStatus.PENDING:
+        return "order is not open"
+    if order.driver_id != a.get("from_driver"):
+        return "order was given to someone else meanwhile"
+    to = core.users.get(str(a.get("to_driver", "")))
+    if not to or to["status"] != "approved" or to["id"] == order.driver_id:
+        return "unknown or not approved driver"
+    me = core.users.get(order.driver_id) or {}
+    route = optimize_route(core.driver_for(order.driver_id),
+                           [o for o in core.store.all() if o.driver_id == order.driver_id], core.geo)
+    if in_hand(order, route[0].id if route else None, me.get("lat"), me.get("lng")):
+        return "the driver already has this order in hand"
+    return None
 
 
 def confirm_owner_action(token: str, who: str) -> tuple[bool, str]:

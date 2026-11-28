@@ -22,7 +22,10 @@ import db
 
 DEDUP_S = 600                  # the same driver + kind is reported at most once per 10 min
 POINTS_WINDOW_S = 900          # skills see the last 15 min of points
-TELEGRAM_SEVERITIES = ("warn", "alert")     # "info" events (e.g. arrivals) only go to the card
+TELEGRAM_SEVERITIES = ("warn", "alert", "report")   # "info" events (e.g. arrivals) only go to the card
+ONCE = float("inf")            # dedup_s for "once per order, ever"
+TELEGRAM_MAX = 4000            # Telegram refuses messages over 4096 characters
+BUTTONS = [("✅ Confirm / 确认", "ok"), ("✖ Cancel / 取消", "no")]
 PHONE_RE = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
 
 
@@ -36,6 +39,14 @@ class Event:
     data: dict = field(default_factory=dict)
     demo: bool = False              # demo driver/orders: acted on, never stored or sent
     at: float = 0.0
+    key: str = ""                   # de-duplication key (default: kind), e.g. "late_predicted:<order id>"
+    dedup_s: float = DEDUP_S
+    action: dict | None = None      # a suggestion: stored as an owner-AI preview, Confirm / Cancel buttons
+    token: str = ""                 # set when the suggestion is stored
+
+    @property
+    def dkey(self) -> str:
+        return self.key or self.kind
 
 
 @dataclass
@@ -63,8 +74,10 @@ class State:
 
 class Skill:
     """A skill looks at the snapshot and returns events. act() runs for each event it returned
-    (before de-duplication), answer() lets a skill reply to an owner question."""
+    (before de-duplication), answer() lets a skill reply to an owner question.
+    Lower `order` runs first in a tick (live_eta feeds the skills that read ETAs)."""
     name = "skill"
+    order = 50
 
     def check(self, state: State, now: float) -> list:
         return []
@@ -92,6 +105,7 @@ def load_skills() -> list:
     for m in sorted(pkgutil.iter_modules(skills.__path__), key=lambda m: m.name):
         if not m.name.startswith("_"):
             importlib.import_module(f"gps_agent.skills.{m.name}")
+    REGISTRY.sort(key=lambda s: (s.order, s.name))
     return REGISTRY
 
 
@@ -115,6 +129,22 @@ def live_eta(order_id: str, now: float | None = None):
     if hit and (now or time.time()) - hit[1] <= LIVE_ETA_FRESH_S:
         return hit[0]
     return None
+
+
+def order_eta(o, now: float):
+    """Best ETA for an open order: the driver's real speed (live_eta), else the routed ETA."""
+    return live_eta(o.id, now) or o.eta_epoch
+
+
+def is_late(o, now: float) -> bool:
+    """Already past its promise."""
+    return bool(o.promised_by) and o.promised_by <= now
+
+
+def late_or_predicted(o, now: float) -> bool:
+    """Past its promise, or its best ETA is after it."""
+    eta = order_eta(o, now)
+    return bool(o.promised_by) and (is_late(o, now) or (eta is not None and eta > o.promised_by))
 
 
 # ---------- Snapshot ----------
@@ -178,49 +208,60 @@ CREATE TABLE IF NOT EXISTS gps_events (
     severity   TEXT NOT NULL,
     message_en TEXT NOT NULL,
     message_zh TEXT NOT NULL,
-    data       TEXT NOT NULL DEFAULT '{}'
+    data       TEXT NOT NULL DEFAULT '{}',
+    dkey       TEXT
 )
 """
 INDEXES = ("CREATE INDEX IF NOT EXISTS gps_events_at ON gps_events (at)",                       # last N
-           "CREATE INDEX IF NOT EXISTS gps_events_dedup ON gps_events (driver_id, kind, at)")   # restart dedup
+           "CREATE INDEX IF NOT EXISTS gps_events_dkey ON gps_events (driver_id, dkey, at)")    # restart dedup
 
 
 class EventStore:
     def __init__(self, path: str):
         self.path = path
-        self.last = {}                       # (driver_id, kind) -> last stored time (cache of the table)
+        self.last = {}                       # (driver_id, dkey) -> last stored time (cache of the table)
         con = db.connect(path)
         try:
             con.execute(SCHEMA)
+            if "dkey" not in {r[1] for r in con.execute("PRAGMA table_info(gps_events)")}:
+                con.execute("ALTER TABLE gps_events ADD COLUMN dkey TEXT")      # migration: phase 1 tables
+            con.execute("UPDATE gps_events SET dkey = kind WHERE dkey IS NULL")
             for ix in INDEXES:
                 con.execute(ix)
             con.commit()
+            # The whole de-dup index in one query, so a tick never asks the database per event.
+            # ponytail: one row per driver+key ever seen; prune old gps_events if it ever gets large.
+            for d, k, at in con.execute("SELECT driver_id, dkey, MAX(at) FROM gps_events GROUP BY driver_id, dkey"):
+                self.last[(d, k)] = at
         finally:
             con.close()
 
-    def last_at(self, driver_id: str, kind: str) -> float:
-        key = (driver_id, kind)
-        if key not in self.last:             # first look after a start: ask the table once
-            con = db.connect(self.path)
-            try:
-                row = con.execute("SELECT MAX(at) FROM gps_events WHERE driver_id = ? AND kind = ?",
-                                  key).fetchone()
-            finally:
-                con.close()
-            self.last[key] = (row[0] if row else None) or 0.0
-        return self.last[key]
+    def last_at(self, driver_id: str, dkey: str) -> float | None:
+        """When this driver + key was last stored, or None if never."""
+        return self.last.get((driver_id, dkey))
+
+    def recently(self, driver_id: str, dkey: str, now: float, window: float = DEDUP_S) -> bool:
+        last = self.last_at(driver_id, dkey)
+        return last is not None and now - last < window
 
     def add(self, e: Event) -> None:
+        self.add_many([e])
+
+    def add_many(self, events: list) -> None:
+        """All of a tick's new events in one transaction."""
+        if not events:
+            return
         con = db.connect(self.path)
         try:
-            con.execute("INSERT INTO gps_events (at, driver_id, kind, severity, message_en, message_zh, data) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        (e.at, e.driver_id, e.kind, e.severity, e.message_en, e.message_zh,
-                         json.dumps(e.data, ensure_ascii=False)))
+            con.executemany("INSERT INTO gps_events (at, driver_id, kind, severity, message_en, message_zh, data, "
+                            "dkey) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            [(e.at, e.driver_id, e.kind, e.severity, e.message_en, e.message_zh,
+                              json.dumps(e.data, ensure_ascii=False), e.dkey) for e in events])
             con.commit()
         finally:
             con.close()
-        self.last[(e.driver_id, e.kind)] = e.at
+        for e in events:
+            self.last[(e.driver_id, e.dkey)] = e.at
 
     def recent(self, limit: int = 10) -> list:
         con = db.connect(self.path)
@@ -258,25 +299,43 @@ def tick(now: float | None = None) -> list:
     the caller sends them, so the network is never part of a tick."""
     now = now or time.time()
     state = build_state(now)
-    store, out = event_store(), []
+    store, out, new = event_store(), [], []
     for s in load_skills():
         for e in s.check(state, now) or []:
             e.at = e.at or now
             s.act(e)
             if e.demo:
                 continue                     # demo drivers / demo orders: never stored or sent
-            if now - store.last_at(e.driver_id, e.kind) < DEDUP_S:
+            if store.recently(e.driver_id, e.dkey, now, e.dedup_s):
                 continue
-            store.add(e)
+            if e.action:                     # a suggestion: the owner-AI preview/confirm flow runs it
+                import fileapp as app
+                e.token = app.pending_actions().put({**e.action, "summary": e.message_en})
+            store.last[(e.driver_id, e.dkey)] = e.at      # de-dup within this tick too
+            new.append(e)
             if e.severity in TELEGRAM_SEVERITIES:
                 out.append(e)
+    store.add_many(new)
     return out
 
 
+def buttons(e: Event) -> list | None:
+    """Telegram inline buttons for a suggestion (the same callback as owner-AI previews)."""
+    return [{"text": t, "callback_data": f"{c}:{e.token}"} for t, c in BUTTONS] if e.token else None
+
+
 def run_tick(send) -> None:
-    """One background tick: the skills, then Telegram for whatever is new."""
+    """One background tick: the skills, then Telegram for whatever is new.
+    send(text) for alerts, send(text, buttons) for suggestions."""
     for e in tick():
-        send(telegram_text(e))
+        b, text = buttons(e), telegram_text(e)
+        if len(text) > TELEGRAM_MAX:         # a long daily report: English and Chinese separately
+            for part in (e.message_en, e.message_zh):
+                send(PHONE_RE.sub("", part)[:TELEGRAM_MAX])
+        elif b:
+            send(text, b)
+        else:
+            send(text)
 
 
 def answer(text: str, now: float | None = None):

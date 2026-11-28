@@ -13,7 +13,7 @@ from models import Order
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLUMNS = ["id", "customer_name", "lat", "lng", "phone", "note", "service_minutes",
            "promised_by", "status", "created_at", "delivered_at", "driver_id", "rating", "proof",
-           "price", "pay_method", "paid_at", "items", "trail"]
+           "price", "pay_method", "paid_at", "items", "trail", "route_rank"]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS orders (
@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS orders (
     pay_method      TEXT DEFAULT '',
     paid_at         REAL,
     items           TEXT DEFAULT '',
-    trail           TEXT DEFAULT ''
+    trail           TEXT DEFAULT '',
+    route_rank      INTEGER
 )
 """
 
@@ -63,6 +64,8 @@ class OrderStore:
                 con.execute("ALTER TABLE orders ADD COLUMN items TEXT DEFAULT ''")
             if "trail" not in cols:             # migration: databases made before saved delivery trails
                 con.execute("ALTER TABLE orders ADD COLUMN trail TEXT DEFAULT ''")
+            if "route_rank" not in cols:        # migration: databases made before confirmed reroutes
+                con.execute("ALTER TABLE orders ADD COLUMN route_rank INTEGER")
             con.commit()
         finally:
             con.close()

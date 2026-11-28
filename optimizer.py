@@ -54,6 +54,9 @@ def optimize_route(
     start_time = start_time or time.time()
     model = ETA_PROVIDER() if ETA_PROVIDER else None
     remaining = [o for o in orders if o.is_open]
+    # Stops the owner put in order (a confirmed reroute) come first, in that order; the rest
+    # are then picked the usual way from the last of them.
+    ranked = sorted((o for o in remaining if o.route_rank is not None), key=lambda o: o.route_rank)
     route: List[Order] = []
 
     current_lat, current_lng = driver.lat, driver.lng
@@ -66,7 +69,10 @@ def optimize_route(
         nearest_minutes = 0.0
         best_score = float("inf")
 
-        for order in remaining:
+        if ranked:
+            nearest = ranked.pop(0)
+            nearest_km, nearest_minutes = geo.distance_time(current_lat, current_lng, nearest.lat, nearest.lng)
+        for order in ([] if nearest else remaining):
             km, minutes = geo.distance_time(
                 current_lat, current_lng, order.lat, order.lng
             )

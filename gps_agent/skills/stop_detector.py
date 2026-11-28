@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from gps_agent.core import Event, Skill, register
-from gps_agent.geometry import dist_m
+from gps_agent.geometry import columns, dist_m
 
 STILL_S = 600            # 10 minutes ...
 STILL_M = 50             # ... within 50 m
@@ -24,10 +24,10 @@ class StopDetector(Skill):
             before = [p for p in d.points if p[0] <= now - STILL_S]
             if not before:
                 continue                     # not watched for 10 min yet
-            window = [before[-1]] + [p for p in d.points if p[0] > now - STILL_S]
-            if max(float(dist_m(d.lat, d.lng, p[1], p[2])) for p in window) > STILL_M:
+            _, lat, lng, _ = columns([before[-1]] + [p for p in d.points if p[0] > now - STILL_S])
+            if dist_m(d.lat, d.lng, lat, lng).max() > STILL_M:
                 continue
-            nearest = min(float(dist_m(d.lat, d.lng, o.lat, o.lng)) for o in d.route)
+            nearest = float(dist_m(d.lat, d.lng, [o.lat for o in d.route], [o.lng for o in d.route]).min())
             if nearest > AWAY_M:
                 mins = int((now - before[-1][0]) // 60)
                 out.append(Event(d.id, "stopped", "warn",

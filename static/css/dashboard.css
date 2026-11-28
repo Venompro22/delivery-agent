@@ -309,3 +309,4 @@ input:disabled { opacity: .5; }
 .gps-ev.alert { border-left-color: #e5484d; }
 .gps-ev.info { border-left-color: #3b82f6; }
 .gps-at { opacity: .65; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.ai-map { display: inline-block; margin-top: 6px; font-size: 13px; }

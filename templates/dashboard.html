@@ -799,7 +799,9 @@ const INTENT_NAMES = {new_order: 'New order', cancel: 'Cancel', question: 'Quest
       const {text, r} = current;
       if (r.action === 'answer') {                 // owner question → plain answer from the stats
         document.getElementById('fb').innerHTML = `<div class="ai-card">
-          <div class="ai-msg">${esc(text)}</div><div class="ai-answer">${esc(r.reply)}</div></div>`;
+          <div class="ai-msg">${esc(text)}</div><div class="ai-answer">${esc(r.reply)}</div>${
+            r.map_url && /^https:\/\//.test(r.map_url) ? `<a class="ai-map" href="${esc(r.map_url)}" target="_blank"
+              rel="noopener">${esc(r.map_label || 'Open in map')}</a>` : ''}</div>`;
         return;
       }
       if (r.action === 'preview') {                // owner command → nothing changes until Confirm

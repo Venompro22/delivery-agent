@@ -21,6 +21,7 @@ def average_kmh(points, now):
 @register
 class LiveEta(Skill):
     name = "live_eta"
+    order = 10                               # first: late_predictor / reroute / reassign read its ETAs
 
     def check(self, state, now):
         seen = set()

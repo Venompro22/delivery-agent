@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import re
-
 from datetime import datetime
+from html import escape
 
 import numpy as np
 
@@ -21,8 +21,9 @@ FRESH_S = 600            # an older position is too old for "closest"
 MAX_SEGMENT_KMH = 150    # GPS jumps do not count as kilometres driven
 
 L = {
-    "where": {"en": "{name}: {age} ago. {orders} open orders{nxt}.\n📍 {map}",
-              "zh": "{name}：{age}前。未送订单 {orders} 单{nxt}。\n📍 {map}"},
+    "where": {"en": "{name}: {age} ago. {orders} open orders{nxt}.",
+              "zh": "{name}：{age}前。未送订单 {orders} 单{nxt}。"},
+    "map": {"en": "📍 Open in map", "zh": "📍 在地图上查看"},
     "where_next": {"en": "; next stop {customer} ({km:.1f} km away)",
                    "zh": "；下一站 {customer}（距离 {km:.1f} 公里）"},
     "where_none": {"en": "{name} has not sent a GPS position yet.", "zh": "{name} 还没有发送 GPS 位置。"},
@@ -132,14 +133,22 @@ class Questions(Skill):
             if u.get("lat") is None:
                 return reply("gps_where", L["where_none"][lang].format(name=u["name"]))
             mine = [o for o in app.store.all() if o.is_open and o.driver_id == u["id"]]
-            nxt = ""
+            nxt = nxt_html = ""
             if mine:
                 o = min(mine, key=lambda o: (o.sequence or 99, o.created_at))
-                nxt = L["where_next"][lang].format(customer=o.customer_name,
-                                                   km=float(dist_m(u["lat"], u["lng"], o.lat, o.lng)) / 1000)
-            return reply("gps_where", L["where"][lang].format(
-                name=u["name"], age=_age(now - (u.get("located_at") or now), lang),
-                map=map_link(u["lat"], u["lng"], u["name"]), orders=len(mine), nxt=nxt))
+                km = float(dist_m(u["lat"], u["lng"], o.lat, o.lng)) / 1000
+                nxt = L["where_next"][lang].format(customer=o.customer_name, km=km)
+                nxt_html = L["where_next"][lang].format(customer=escape(o.customer_name or ""), km=km)
+            age = _age(now - (u.get("located_at") or now), lang)
+            url, label = map_link(u["lat"], u["lng"], u["name"]), L["map"][lang]
+            out = reply("gps_where", L["where"][lang].format(name=u["name"], age=age, orders=len(mine), nxt=nxt))
+            # Telegram (parse_mode HTML): every name escaped, the long URL hidden behind a short link.
+            # The dashboard shows map_url / map_label as a normal link.
+            out["reply_html"] = (L["where"][lang].format(name=escape(u["name"]), age=age, orders=len(mine),
+                                                         nxt=nxt_html)
+                                 + f'\n<a href="{escape(url, quote=True)}">{escape(label)}</a>')
+            out.update(map_url=url, map_label=label)
+            return out
         return None
 
 
