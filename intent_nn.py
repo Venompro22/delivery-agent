@@ -137,6 +137,18 @@ def train(data, epochs=501, lr=0.5, verbose=True):
     return W, b, vocab
 
 
+def _clean_rows(rows, exam, known, seen):
+    """{"text", "intent"} rows → [(text, intent_index)], skipping unknown, exam and repeated texts."""
+    out = []
+    for row in rows:
+        text, intent = row.get("text", ""), row.get("intent")
+        if not text or intent not in INTENTS or text in exam or text in known or text in seen:
+            continue
+        seen.add(text)
+        out.append((text, INTENTS.index(intent)))
+    return out
+
+
 def _load_jsonl(filename, exam, known, seen):
     """Read one JSONL file of {"text", "intent"} rows → [(text, intent_index)]."""
     import json
@@ -150,21 +162,26 @@ def _load_jsonl(filename, exam, known, seen):
                 row = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            text, intent = row.get("text", ""), row.get("intent")
-            if not text or intent not in INTENTS or text in exam or text in known or text in seen:
-                continue
-            seen.add(text)
-            rows.append((text, INTENTS.index(intent)))
-    return rows
+            if isinstance(row, dict):
+                rows.append(row)
+    return _clean_rows(rows, exam, known, seen)
 
 
-def load_feedback(include_synthetic=True):
-    """🎡 Extra training examples: real feedback from the dashboard + synthetic starter data."""
+def load_feedback(include_synthetic=True, real_rows=None):
+    """🎡 Extra training examples: real feedback from the dashboard + synthetic starter data.
+    Real feedback lives in the feedback table; the app passes its rows as real_rows,
+    run standalone it reads the default database."""
     from eval_set import EVAL
     exam = {t for t, _ in EVAL}       # 🔒 never train on the final exam (no data leakage!)
     known = {t for t, _ in DATA}
     seen = set()
-    real = _load_jsonl("feedback.jsonl", exam, known, seen)
+    if real_rows is None:
+        from feedback import FeedbackStore
+        here = os.path.dirname(os.path.abspath(__file__))
+        fb = FeedbackStore(os.path.join(here, "orders.db"))
+        fb.import_jsonl(os.path.join(here, "feedback.jsonl"))     # e.g. pulled by retrain.sh
+        real_rows = fb.all()
+    real = _clean_rows(real_rows, exam, known, seen)
     synthetic = _load_jsonl("synthetic_data.jsonl", exam, known, seen)
     return real + synthetic if include_synthetic else real
 

@@ -605,7 +605,35 @@ def pending_actions() -> owner_ai.PendingActions:
     return _pending
 
 
-FEEDBACK_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "feedback.jsonl")
+FEEDBACK_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "feedback.jsonl")   # old file, imported once
+
+from feedback import FeedbackStore  # noqa: E402
+from driver_points import DriverPointStore  # noqa: E402
+
+_feedback = None
+_points = None
+
+
+def feedback_store() -> FeedbackStore:
+    """AI feedback table in the same database as the orders (follows store.path for tests).
+    Opening it imports the old feedback.jsonl; rows already there are skipped."""
+    global _feedback
+    path = getattr(store, "path", os.path.join(HERE, "orders.db"))
+    if _feedback is None or _feedback.path != path:
+        _feedback = FeedbackStore(path)
+        added = _feedback.import_jsonl(FEEDBACK_PATH)
+        if added:
+            print(f"🎡 Imported {added} feedback rows from {os.path.basename(FEEDBACK_PATH)}", flush=True)
+    return _feedback
+
+
+def point_store() -> DriverPointStore:
+    """Driver GPS points in the same database as the orders (follows store.path for tests)."""
+    global _points
+    path = getattr(store, "path", os.path.join(HERE, "orders.db"))
+    if _points is None or _points.path != path:
+        _points = DriverPointStore(path)
+    return _points
 
 
 DEMO_TAG = "🎬 "
@@ -690,7 +718,7 @@ from routes.demo import DEMO_CUSTOMER_TTL, _cleanup_demo_customers, _ip_location
 
 
 import routes.driver  # noqa: E402,F401
-from routes.driver import _watch, gps_watch, late_now  # noqa: E402,F401
+from routes.driver import _watch, cleanup_points, gps_watch, late_now  # noqa: E402,F401
 
 
 import routes.orders  # noqa: E402,F401
@@ -698,7 +726,15 @@ from routes.orders import PAY_METHODS, _learn_place, _snap_to_learned  # noqa: E
 
 
 import routes.customer  # noqa: E402,F401
-from routes.customer import ARRIVED_FRESH_S, MAX_OPEN_REQUESTS, TRAIL_SAVE_MAX, _NOT_NEXT_AT, _TRAILS, _mark_delivered, _notify_new_request, _remember_trail, _road_line, _trail_start, catalog_items, public_note  # noqa: E402,F401
+from routes.customer import ARRIVED_FRESH_S, MAX_OPEN_REQUESTS, TRAIL_SAVE_MAX, _NOT_NEXT_AT, _TRAILS, _mark_delivered, _notify_new_request, _remember_trail, _road_line, _trail_start, catalog_items, public_note, restore_trails  # noqa: E402,F401
+
+# After a restart or deploy, rebuild the live trails from driver_points (tests call it themselves,
+# so they never read the real database).
+if "pytest" not in _sys_mod.modules:
+    try:
+        print(f"📍 Restored {restore_trails()} GPS trail points", flush=True)
+    except Exception as e:                       # a database hiccup must not stop the app
+        print(f"⚠️ Could not restore GPS trails: {e}", flush=True)
 
 
 if __name__ == "__main__":

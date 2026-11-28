@@ -73,7 +73,7 @@ def reset_driver_password(user_id):
 
 
 def _clean_gps_point(p, now):
-    """(lat, lng, at) for one batch point, or None when it is unusable.
+    """(lat, lng, at, accuracy) for one batch point, or None when it is unusable.
     ts is epoch milliseconds (what the phone's GPS gives); accuracy is optional, in metres."""
     if not isinstance(p, dict):
         return None
@@ -86,7 +86,7 @@ def _clean_gps_point(p, now):
         return None
     if not (now - GPS_MAX_AGE_S <= at <= now + GPS_CLOCK_SKEW_S):
         return None                              # too old, or in the future
-    return lat, lng, min(at, now)                # a drifting clock never stamps "later than now"
+    return lat, lng, min(at, now), acc           # a drifting clock never stamps "later than now"
 
 
 GPS_MAX_POINTS = 100
@@ -112,7 +112,7 @@ def update_driver_location():
         rejected = len(points) - len(good)
         if not good:
             return core.bad_request("no valid points")
-        lat, lng, at = good[-1]
+        lat, lng, at, _acc = good[-1]
     else:
         body = body if isinstance(body, dict) else {}
         try:
@@ -122,17 +122,25 @@ def update_driver_location():
             return core.bad_request("lat and lng must be numbers")
         if not (-90 <= lat <= 90 and -180 <= lng <= 180):
             return core.bad_request("lat/lng out of range")
-        good, at = [(lat, lng, None)], None
+        acc = body.get("accuracy")
+        acc = float(acc) if isinstance(acc, (int, float)) and 0 <= acc <= 10000 else None
+        good, at = [(lat, lng, None, acc)], None
     uid = session.get("uid")
     if uid:
         core.users.set_location(uid, lat, lng, at)    # 📍 this driver's own position (newest point)
-        for p_lat, p_lng, p_at in good:          # every good point goes to the trail
-            core._remember_trail(uid, p_lat, p_lng, p_at)
+        kept = []
+        for p_lat, p_lng, p_at, p_acc in good:   # every good point goes to the trail
+            t = core._remember_trail(uid, p_lat, p_lng, p_at)
+            if t is not None:
+                kept.append((uid, p_lat, p_lng, p_acc, t))
+        core.point_store().add_many(kept)        # one write per request; survives a restart
     else:
         session["here"] = [lat, lng]             # this browser's start point (survives restarts)
         if core.current_role() == "owner":
             core.driver.lat, core.driver.lng = lat, lng    # default start for drivers without GPS
-            core._remember_trail("default", lat, lng)
+            t = core._remember_trail("default", lat, lng)
+            if t is not None:
+                core.point_store().add_many([("default", lat, lng, None, t)])
         core._move_demo_near(lat, lng)
     return jsonify({"ok": True, "accepted": len(good), "rejected": rejected})
 
@@ -255,9 +263,20 @@ def late_now(orders=None, now=None) -> list:
     return sorted(out, key=lambda x: -x["minutes_late"])
 
 
+POINTS_KEEP_S = 7 * 24 * 3600     # driver_points older than 7 days are deleted
+POINTS_CLEAN_EVERY_S = 3600       # ... checked once an hour by the background loop
+
+
+def cleanup_points(now=None) -> int:
+    """Delete stored GPS points older than 7 days. Runs in the background, never per request."""
+    return core.point_store().delete_before((now or time.time()) - POINTS_KEEP_S)
+
+
 def _gps_watch_loop():
-    """Every minute, in the background: check drivers and send new alerts to Telegram."""
+    """Every minute, in the background: check drivers and send new alerts to Telegram.
+    Once an hour it also deletes old GPS points."""
     import alerts
+    cleaned_at = 0.0
     while True:
         time.sleep(60)
         try:
@@ -265,6 +284,12 @@ def _gps_watch_loop():
                 alerts._telegram(msg)
         except Exception as e:                    # never let the watch crash the app
             print(f"GPS watch failed: {e}", flush=True)
+        if time.time() - cleaned_at >= POINTS_CLEAN_EVERY_S:
+            cleaned_at = time.time()
+            try:
+                cleanup_points()
+            except Exception as e:
+                print(f"GPS point cleanup failed: {e}", flush=True)
 
 
 import sys as _sys  # noqa: E402

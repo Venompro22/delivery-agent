@@ -349,19 +349,34 @@ TRAIL_HIDE_KM = 0.25       # skip the start of the trail: it sits at the previou
 TRAIL_MAX_POINTS = 2000    # per driver in memory: 30 min at one point per second
 TRAIL_SAVE_MAX = 300       # points kept with a delivered order
 # order id -> last time this order was seen NOT being its driver's next stop (customer polls and the
-# minute GPS watch both record it). ponytail: in memory, like _TRAILS; a restart only shortens trails.
+# minute GPS watch both record it). ponytail: in memory; a restart only shortens trails.
 _NOT_NEXT_AT = {}
-_TRAILS = {}               # driver id (or "default") -> deque of (time, lat, lng)
+_TRAILS = {}               # driver id (or "default") -> deque of (time, lat, lng); cache of driver_points
+TRAIL_REBUILD_S = 24 * 3600    # on start, the cache is rebuilt from the last 24 h of driver_points
 _ROAD_LINES = OrderedDict()
 
 
-def _remember_trail(key, lat, lng, at=None) -> None:
+def _remember_trail(key, lat, lng, at=None):
+    """Add a point to the in-memory trail. Returns its time when kept, None when skipped,
+    so the caller stores exactly the kept points in driver_points."""
     q = core._TRAILS.setdefault(key, deque(maxlen=TRAIL_MAX_POINTS))
     at = at or time.time()
     if q and at < q[-1][0]:
-        return                                   # older than the trail's end: would draw a zigzag
+        return None                              # older than the trail's end: would draw a zigzag
     if not q or abs(q[-1][1] - lat) > 1e-5 or abs(q[-1][2] - lng) > 1e-5:
         q.append((at, lat, lng))
+        return at
+    return None
+
+
+def restore_trails(now=None) -> int:
+    """Rebuild the in-memory trails from driver_points (last 24 h), e.g. after a deploy.
+    Same rules as live points; the privacy filters run later, when a trail is read."""
+    now = now or time.time()
+    n = 0
+    for key, at, lat, lng in core.point_store().since(now - TRAIL_REBUILD_S):
+        n += core._remember_trail(key, lat, lng, at) is not None
+    return n
 
 
 def _previous_door(order, now):

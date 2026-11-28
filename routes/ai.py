@@ -9,7 +9,6 @@ from optimizer import optimize_route
 from order_parser import parse_message
 from products import clean as clean_product
 from settings import clean as clean_settings
-import json
 import numpy as np
 import os
 import owner_ai
@@ -196,21 +195,18 @@ def save_feedback():
     if intent not in INTENTS:
         return core.bad_request("unknown intent")
     text = re.sub(r"1[3-9]\d{9}", "", text).strip()   # 🔒 never store phone numbers
-    with open(core.FEEDBACK_PATH, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"text": text, "intent": intent, "time": time.time()},
-                           ensure_ascii=False) + "\n")
-    with open(core.FEEDBACK_PATH, encoding="utf-8") as f:
-        count = sum(1 for _ in f)
+    count = core.feedback_store().add(text, intent)     # a table, so it survives deploys
     print(f"🎡 Feedback #{count}: {intent} ← {text}", flush=True)
     return jsonify({"ok": True, "count": count})
 
 
 def retrain_model():
     """🧠 Re-learn the intent model from built-in DATA + every feedback example."""
-    examples = DATA + load_feedback()
+    rows = core.feedback_store().all()
+    examples = DATA + load_feedback(real_rows=rows)
     W, b, vocab = train(examples, verbose=False)
     np.savez(MODEL_PATH, W=W, b=b, vocab=vocab)
-    real = len(load_feedback(include_synthetic=False))
+    real = len(load_feedback(include_synthetic=False, real_rows=rows))
     return len(examples), real, len(examples) - len(DATA) - real
 
 
