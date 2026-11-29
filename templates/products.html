@@ -46,9 +46,29 @@
         <label class="meta" style="flex:1">Free over ¥ (0 = never)<input id="s-free" inputmode="decimal" autocomplete="off"/></label>
         <label class="meta" style="flex:1">Minimum order ¥<input id="s-min" inputmode="decimal" autocomplete="off"/></label>
       </div>
+      <div style="display:flex; gap:8px; margin-top:8px">
+        <label class="meta" style="flex:1">Max delivery distance km (empty = no limit)<input id="s-km" inputmode="decimal" autocomplete="off"/></label>
+      </div>
+      <label class="meta" style="display:flex; gap:8px; align-items:center; margin-top:8px">
+        <input id="s-open" type="checkbox" style="width:auto; margin:0"/> Accepting orders on the shop page</label>
+      <label class="meta" style="display:block; margin-top:8px">Message when not accepting orders
+        <input id="s-closed" maxlength="200" autocomplete="off" placeholder="e.g. Closed today, back tomorrow at 9:00"/></label>
       <div id="s-msg" class="meta" style="min-height:16px"></div>
       <button class="btn" style="width:100%; padding:11px; font-size:14px" onclick="saveSettings()">Save delivery settings</button>
     </div>
+
+    {% if is_owner %}
+    <div class="order" style="margin-top:14px" id="shop-link">
+      <b>Shop link</b>
+      <div class="meta" style="margin-top:6px">New customers order here without an account. You accept each order on the Orders page.</div>
+      <div style="display:flex; gap:8px; align-items:center; margin-top:10px">
+        <input id="shop-url" readonly style="flex:1"/>
+        <button class="btn" type="button" style="width:auto; padding:9px 14px" onclick="ui.copy(document.getElementById('shop-url').value, {done: 'Copied'})">Copy</button>
+      </div>
+      <img src="/api/shop/qr.png" alt="QR code of the shop link" width="180" height="180" style="display:block; margin:12px auto 6px; background:#fff; border-radius:8px"/>
+      <a class="btn" href="/api/shop/qr.png?download=1" download="shop-qr.png" style="display:block; text-align:center; padding:10px">Download QR code</a>
+    </div>
+    {% endif %}
 
     <div id="list" style="margin-top:14px"></div>
   </div>
@@ -202,13 +222,21 @@
       document.getElementById('s-fee').value = s.delivery_fee;
       document.getElementById('s-free').value = s.free_over;
       document.getElementById('s-min').value = s.min_order;
+      document.getElementById('s-km').value = s.max_km || '';
+      document.getElementById('s-open').checked = s.accepting;
+      document.getElementById('s-closed').value = s.closed_message || '';
     }
+    const shopUrl = document.getElementById('shop-url');
+    if (shopUrl) shopUrl.value = location.origin + '/shop';
     async function saveSettings() {
       const msg = document.getElementById('s-msg');
       const data = await send('/api/settings/shop', 'PUT', {
         delivery_fee: document.getElementById('s-fee').value,
         free_over: document.getElementById('s-free').value,
         min_order: document.getElementById('s-min').value,
+        max_km: document.getElementById('s-km').value,
+        accepting: document.getElementById('s-open').checked,
+        closed_message: document.getElementById('s-closed').value,
       });
       if (!data) return;
       msg.textContent = 'Saved';

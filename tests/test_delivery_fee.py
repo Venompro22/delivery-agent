@@ -13,7 +13,8 @@ def set_rules(client, **rules):
 
 def test_defaults_are_zero(client):
     login(client, "owner-pass")
-    assert client.get("/api/settings/shop").get_json() == {"delivery_fee": 0, "free_over": 0, "min_order": 0}
+    assert client.get("/api/settings/shop").get_json() == {"delivery_fee": 0, "free_over": 0, "min_order": 0,
+                                                           "max_km": 0, "accepting": True, "closed_message": ""}
 
 
 def test_bad_settings_are_rejected(client):

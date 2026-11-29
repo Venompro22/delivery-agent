@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta name="google" content="notranslate"/>
+  <meta charset="utf-8"/>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg?v={{ asset_v }}"/>
+  <meta name="theme-color" content="#0b1220"/>
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+  <title>{{ shop_name }} · 在线下单</title>
+  <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css?v={{ asset_v }}"/>
+  <link rel="stylesheet" href="/static/css/me-pro.css?v={{ asset_v }}"/>
+  <link rel="stylesheet" href="/static/css/ui.css?v={{ asset_v }}"/>
+  <script src="/static/ui.js?v={{ asset_v }}" defer></script>
+  <style>
+    /* Honeypot: off screen for people, still filled in by naive bots */
+    .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+    .sp-contact { display: grid; gap: 8px; margin-top: 8px; }
+    .sp-link { word-break: break-all; font-size: 13px; color: #cbd5e1; margin: 8px 0; }
+    .sp-closed { font-size: 15px; line-height: 1.6; }
+    .sp-err { margin: 2px 0 0; font-size: 12px; color: #f87171; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <header class="mp-top">
+    <div class="mp-brand"><img src="/static/logo.svg?v={{ asset_v }}" alt=""/><span>{{ shop_name }}</span></div>
+    <div class="mp-actions"><button id="lang" class="mp-chip" type="button"></button></div>
+  </header>
+
+  <div class="mp-fabs">
+    <button id="locate" class="mp-fab" type="button" aria-label="My location"><svg viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg></button>
+  </div>
+
+  <section class="mp-sheet">
+    <div class="mp-grip"></div>
+    <h1>{{ shop_name }}</h1>
+
+    <div class="mp-card" id="closed" hidden><div class="sp-closed" id="closed-msg"></div></div>
+
+    <div class="mp-card" id="done" hidden>
+      <h2 id="t-done"></h2>
+      <p class="mp-hint" id="t-keep"></p>
+      <div class="sp-link" id="track-link"></div>
+      <div class="mp-row">
+        <button id="copy" class="mp-btn" type="button"></button>
+        <a id="open" class="mp-btn ghost" href="#"></a>
+      </div>
+    </div>
+
+    <form class="mp-card" id="shop" hidden autocomplete="off" onsubmit="return false">
+      <h2 id="t-shop"></h2>
+      <div id="menu" class="mp-menu"></div>
+      <p class="mp-hint" id="t-where"></p>
+      <button id="use-loc" class="mp-btn ghost" type="button"></button>
+      <input id="addr" class="mp-input" maxlength="120"/>
+      <div class="sp-contact">
+        <input id="name" class="mp-input" maxlength="40" autocomplete="name"/>
+        <input id="phone" class="mp-input" maxlength="11" inputmode="numeric" autocomplete="tel"/>
+      </div>
+      <div class="hp" aria-hidden="true"><label>Website <input id="website" tabindex="-1" autocomplete="off"/></label></div>
+      <div class="mp-fee" id="fee-line"></div>
+      <div class="mp-total"><span id="total"></span><button id="place" class="mp-btn" type="button"></button></div>
+      <div class="mp-msg" id="order-msg"></div>
+    </form>
+  </section>
+
+  <script src="/static/vendor/leaflet/leaflet.js?v={{ asset_v }}"></script>
+  <script src="/static/gcj.js?v={{ asset_v }}"></script>
+  <script>
+    // Chinese first; English only when the visitor picked it (never Arabic: same rule as the rest of the app)
+    let lang = 'zh';
+    try { if (localStorage.getItem('lang') === 'en') lang = 'en'; } catch (e) {}
+    const TEXTS = {
+      zh: { shop: '选购商品', where: '在地图上点一下送货位置（或用我的位置），再填楼号和房间号～', useLoc: '使用我的位置',
+            addr: '楼号、楼层、房间（如 5号楼302）', name: '你的名字', phone: '手机号（11 位）', place: '下单',
+            total: n => `合计 ¥${n}`, fee: n => `配送费 ¥${n}`, feeFree: '免配送费', freeOver: n => `满¥${n}免配送费`,
+            minOrder: n => `起送价 ¥${n}`, maxKm: n => `配送范围 ${n} 公里`, needItems: '先选一件商品吧',
+            needPin: '在地图上点一下送货位置', needAddr: '填一下楼号和房间号', here: '送到这里', me: '你在这',
+            done: '下单成功！', keep: '商家确认后马上配送。保存这个链接，随时查看订单进度：', copy: '复制链接',
+            copied: '已复制', open: '查看进度', empty: '暂时没有商品～', other: 'EN', noLoc: '无法获取你的位置' },
+      en: { shop: 'Order', where: 'Tap the map to set where we deliver (or use my location), then add your building and room.',
+            useLoc: 'Use my location', addr: 'Building, floor, room (e.g. Bldg 5, room 302)', name: 'Your name',
+            phone: 'Mobile number (11 digits)', place: 'Place order', total: n => `Total ¥${n}`, fee: n => `Delivery ¥${n}`,
+            feeFree: 'Free delivery', freeOver: n => `free over ¥${n}`, minOrder: n => `Minimum order ¥${n}`,
+            maxKm: n => `We deliver within ${n} km`, needItems: 'Choose at least one product',
+            needPin: 'Tap the map to set the delivery spot', needAddr: 'Add your building and room', here: 'Deliver here',
+            me: 'You are here', done: 'Order sent!', keep: 'The shop will confirm it soon. Keep this link to follow your order:',
+            copy: 'Copy link', copied: 'Copied', open: 'Track', empty: 'No products yet.', other: '中文',
+            noLoc: 'Could not get your location' },
+    };
+    const T = TEXTS[lang];
+    const $ = id => document.getElementById(id);
+    const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const yuan = n => Number.isInteger(n) ? String(n) : n.toFixed(2);
+
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    $('lang').textContent = T.other;
+    $('lang').onclick = () => { try { localStorage.setItem('lang', lang === 'en' ? 'zh' : 'en'); } catch (e) {} location.reload(); };
+    $('t-shop').textContent = T.shop; $('t-where').textContent = T.where; $('use-loc').textContent = T.useLoc;
+    $('addr').placeholder = T.addr; $('name').placeholder = T.name; $('phone').placeholder = T.phone;
+    $('place').textContent = T.place; $('t-done').textContent = T.done; $('t-keep').textContent = T.keep;
+    $('copy').textContent = T.copy; $('open').textContent = T.open;
+
+    // ---------- Map: Esri underneath, Gaode (GCJ-02, like the stored orders) on top in China ----------
+    const CHINA = L.latLngBounds([18, 73], [54, 135.5]);
+    const map = L.map('map', { zoomControl: false, attributionControl: false, zoomSnap: 0.25 }).setView([30.257, 119.727], 14);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                { maxZoom: 18, maxNativeZoom: 16 }).addTo(map);
+    L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=2&style=8&x={x}&y={y}&z={z}',
+                { subdomains: '1234', maxZoom: 18, bounds: CHINA, minZoom: 6 }).addTo(map);
+    let pin = null, meDot = null;
+    function setPin(lat, lng) {
+      if (pin) pin.setLatLng([lat, lng]);
+      else pin = L.marker([lat, lng], { draggable: true }).addTo(map).bindTooltip(T.here, { permanent: true, direction: 'top', offset: [-15, -12] });
+    }
+    map.on('click', e => setPin(e.latlng.lat, e.latlng.lng));
+    function locate() {
+      if (!navigator.geolocation || !window.isSecureContext) { ui.toast(T.noLoc, 'error'); return; }
+      navigator.geolocation.getCurrentPosition(p => {
+        const [lat, lng] = wgs2gcj(p.coords.latitude, p.coords.longitude);    // phone WGS-84 -> map GCJ-02
+        if (!meDot) meDot = L.circleMarker([lat, lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#3b82f6', fillOpacity: 1 }).addTo(map).bindTooltip(T.me);
+        else meDot.setLatLng([lat, lng]);
+        setPin(lat, lng);
+        map.flyTo([lat, lng], 16, { duration: 1 });
+      }, () => ui.toast(T.noLoc, 'error'), { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+    }
+    $('locate').onclick = locate;
+    $('use-loc').onclick = locate;
+    try { $('addr').value = localStorage.getItem('lastAddress') || ''; } catch (e) {}
+
+    // ---------- Catalog and the live total (the server computes the real price again) ----------
+    const qty = {};
+    let shop = { products: [], delivery_fee: 0, free_over: 0, min_order: 0, max_km: 0 };
+    const feeFor = sub => shop.free_over > 0 && sub >= shop.free_over ? 0 : shop.delivery_fee;
+    const subtotal = () => shop.products.reduce((s, p) => s + p.price * (qty[p.id] || 0), 0);
+    function render() {
+      $('menu').innerHTML = shop.products.map(p => `
+        <div class="mp-prod">
+          <div><div class="mp-item-name">${esc(p.name)}</div><div class="mp-time">¥${yuan(p.price)}${p.unit ? ' / ' + esc(p.unit) : ''}</div></div>
+          <div class="mp-qty"><button type="button" onclick="changeQty('${esc(p.id)}', -1)">-</button><span>${qty[p.id] || 0}</span>
+          <button type="button" onclick="changeQty('${esc(p.id)}', 1)">+</button></div>
+        </div>`).join('') || `<div class="mp-empty">${T.empty}</div>`;
+      const sub = subtotal(), fee = sub > 0 ? feeFor(sub) : 0;
+      $('total').textContent = T.total(yuan(Math.round((sub + fee) * 100) / 100));
+      const parts = [];
+      if (shop.delivery_fee > 0) parts.push(fee > 0 ? T.fee(yuan(fee)) : T.feeFree);
+      if (shop.free_over > 0 && fee > 0) parts.push(T.freeOver(yuan(shop.free_over)));
+      if (shop.min_order > 0 && sub < shop.min_order) parts.push(T.minOrder(yuan(shop.min_order)));
+      if (shop.max_km > 0) parts.push(T.maxKm(yuan(shop.max_km)));
+      $('fee-line').textContent = parts.join(' · ');
+    }
+    function changeQty(id, step) { qty[id] = Math.max(0, Math.min(99, (qty[id] || 0) + step)); render(); }
+
+    // A message that belongs to one input goes right under it
+    function fieldMsg(field, text) {
+      document.querySelectorAll('.sp-err').forEach(e => e.remove());
+      const input = { name: 'name', phone: 'phone', address: 'addr' }[field];
+      if (!input) return false;
+      const tip = document.createElement('div');
+      tip.className = 'sp-err';
+      tip.textContent = text;
+      $(input).after(tip);
+      $(input).focus();
+      return true;
+    }
+
+    $('place').onclick = async () => {
+      const msg = $('order-msg');
+      const fail = text => { msg.textContent = text; msg.className = 'mp-msg bad'; };
+      fail('');
+      document.querySelectorAll('.sp-err').forEach(e => e.remove());
+      const items = Object.entries(qty).filter(([, n]) => n > 0).map(([id, n]) => ({ id, qty: n }));
+      const address = $('addr').value.trim();
+      if (!items.length) return fail(T.needItems);
+      if (shop.min_order > 0 && subtotal() < shop.min_order) return fail(T.minOrder(yuan(shop.min_order)));
+      if (!pin) return fail(T.needPin);
+      if (!address) return fieldMsg('address', T.needAddr);
+      const at = pin.getLatLng();
+      $('place').disabled = true;
+      try {
+        const res = await fetch('/api/shop/order', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items, lat: at.lat, lng: at.lng, address, name: $('name').value.trim(),
+                                 phone: $('phone').value.trim(), website: $('website').value }) });
+        const d = await res.json();
+        if (!d.ok) { if (!fieldMsg(d.field, d.error || 'Error')) fail(d.error || 'Error'); return; }
+        if (!d.track_url) return;                       // (the honeypot answer)
+        try { localStorage.setItem('lastAddress', address); } catch (e) {}
+        const link = location.origin + d.track_url;
+        $('track-link').textContent = link;
+        $('open').href = d.track_url;
+        $('copy').onclick = () => ui.copy(link, { done: T.copied, title: T.copy });
+        $('shop').hidden = true;
+        $('done').hidden = false;
+      } catch (e) { fail('Error'); } finally { $('place').disabled = false; }
+    };
+
+    (async () => {
+      let d;
+      try { d = await (await fetch('/api/shop/info')).json(); } catch (e) { return; }
+      if (!d.ok) return;
+      shop = d;
+      if (!d.accepting) { $('closed-msg').textContent = d.closed_message; $('closed').hidden = false; return; }
+      $('shop').hidden = false;
+      render();
+    })();
+  </script>
+</body>
+</html>

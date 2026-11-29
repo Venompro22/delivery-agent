@@ -404,14 +404,14 @@ def get_shop_settings():
 def update_shop_settings():
     values, error = clean_settings(request.get_json(silent=True) or {})
     if error:
-        return core.bad_request(error)
+        return core.bad_request(error, "closed_message" if error == owner_ai.NO_ARABIC else None)
     return jsonify({"ok": True, "settings": core.settings_store().update(**values)})
 
 
 @core.app.route("/products")
 @core.owner_required
 def products_page():
-    return render_template("products.html")
+    return render_template("products.html", is_owner=core.current_role() == "owner")
 
 
 @core.app.route("/api/products")

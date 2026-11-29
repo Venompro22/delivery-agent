@@ -131,6 +131,12 @@
     "Connected: @": "已连接：@", "Pending updates: ": "待处理消息：", "Last error: ": "最近错误：",
     "Could not connect.": "连接失败。",
     "GPS agent": "GPS 助手", "No GPS events yet": "还没有 GPS 事件",
+    "Max delivery distance km (empty = no limit)": "最远配送距离 公里（留空 = 不限）",
+    "Accepting orders on the shop page": "店铺页面接受下单", "Message when not accepting orders": "暂停接单时显示的消息",
+    "e.g. Closed today, back tomorrow at 9:00": "如：今天休息，明天 9:00 营业",
+    "Shop link": "店铺链接", "Download QR code": "下载二维码",
+    "New customers order here without an account. You accept each order on the Orders page.":
+      "新顾客无需注册即可在这里下单，每个订单都要你在订单页面接单。",
     "Confirmed by you": "已由你确认", "Cancelled": "已取消", "Expired": "已过期", "Confirm": "确认",
     "Not done: the situation changed": "未执行：情况已变化", "already handled": "已处理过",
     "this suggestion expired (15 min)": "该建议已过期（15 分钟）", "Cancelled, nothing changed.": "已取消，什么都没改。",

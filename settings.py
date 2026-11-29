@@ -1,7 +1,8 @@
 """
 Shop settings the owner changes from the app: delivery fee, free delivery
-threshold and minimum order. Stored as key -> value rows so new settings can
-be added later without a migration.
+threshold, minimum order, max delivery distance, and whether the public /shop
+page takes orders (with the message shown when it doesn't). Stored as
+key -> value rows so new settings can be added later without a migration.
 """
 from __future__ import annotations
 
@@ -14,12 +15,17 @@ CREATE TABLE IF NOT EXISTS shop_settings (
 )
 """
 
-DEFAULTS = {"delivery_fee": 0.0, "free_over": 0.0, "min_order": 0.0}
+DEFAULTS = {"delivery_fee": 0.0, "free_over": 0.0, "min_order": 0.0,
+            "max_km": 0.0}             # max delivery distance from the shop for /shop guests; 0 = no limit
+FLAGS = {"accepting": True}            # the public /shop page takes orders
+TEXTS = {"closed_message": ""}         # shown on /shop when it doesn't
 MAX_VALUE = 10000
+MAX_TEXT = 200
 
 
 def clean(body: dict) -> tuple[dict, str | None]:
-    """Validate the settings that were sent. Empty means 0. Returns (values, error)."""
+    """Validate the settings that were sent. Empty numbers mean 0. Returns (values, error)."""
+    import owner_ai
     out = {}
     for key in DEFAULTS:
         if key not in body:
@@ -32,6 +38,19 @@ def clean(body: dict) -> tuple[dict, str | None]:
         if not (0 <= value <= MAX_VALUE):          # also rejects nan and inf
             return {}, f"{key} is out of range"
         out[key] = value
+    for key in FLAGS:
+        if key in body:
+            if not isinstance(body[key], bool):
+                return {}, f"{key} must be true or false"
+            out[key] = body[key]
+    for key in TEXTS:
+        if key in body:
+            text = str(body[key] or "").strip()
+            if len(text) > MAX_TEXT:
+                return {}, f"{key} is too long (max {MAX_TEXT} characters)"
+            if owner_ai.arabic_field(**{key: text}):
+                return {}, owner_ai.NO_ARABIC
+            out[key] = text
     return out, None
 
 
@@ -54,14 +73,18 @@ class SettingsStore:
 
     def all(self) -> dict:
         """Every setting, with defaults for the ones never saved."""
-        values = dict(DEFAULTS)
+        values = {**DEFAULTS, **FLAGS, **TEXTS}
         con = db.connect(self.path)
         try:
             rows = con.execute("SELECT key, value FROM shop_settings").fetchall()
         finally:
             con.close()
         for key, value in rows:
-            if key in values:
+            if key in TEXTS:
+                values[key] = value
+            elif key in FLAGS:
+                values[key] = value == "1"
+            elif key in DEFAULTS:
                 try:
                     values[key] = float(value)
                 except ValueError:
@@ -73,7 +96,8 @@ class SettingsStore:
         try:
             for key, value in values.items():
                 con.execute("DELETE FROM shop_settings WHERE key = ?", (key,))
-                con.execute("INSERT INTO shop_settings (key, value) VALUES (?, ?)", (key, str(value)))
+                stored = ("1" if value else "0") if key in FLAGS else str(value)
+                con.execute("INSERT INTO shop_settings (key, value) VALUES (?, ?)", (key, stored))
             con.commit()
         finally:
             con.close()

@@ -135,33 +135,9 @@ def customer_place_order():
     uid = session["uid"]
     me = core.users.get(uid) or {}
     body = request.get_json(silent=True) or {}
-
-    # 1) Items: visible products and whole quantities, priced from the catalog.
-    items, total, error = core.catalog_items(body.get("items"))
-    if error:
-        return core.bad_request(error)
-
-    # 1b) Shop rules: minimum order and delivery fee (never trusted from the browser).
-    shop = core.settings_store().all()
-    if total < shop["min_order"]:
-        return core.bad_request(f"minimum order is {shop['min_order']:g} yuan")
-    fee = delivery_fee_for(total, shop)
-
-    # 2) Where: a point on the map plus building / floor details.
-    try:
-        lat, lng = float(body.get("lat")), float(body.get("lng"))
-    except (TypeError, ValueError):
-        return core.bad_request("tap the map to set your location")
-    if not (-90 <= lat <= 90 and -180 <= lng <= 180):      # also rejects nan
-        return core.bad_request("tap the map to set your location")
-    address = str(body.get("address", "")).strip()
-    if not address:
-        return core.bad_request("add your address details (building, floor, room)")
-    refused = core.arabic_refused(address=address)
+    cart, refused = checked_cart(body)
     if refused:
         return refused
-    if len(address) > MAX_ADDRESS:
-        return core.bad_request(f"address is too long (max {MAX_ADDRESS} characters)")
 
     # 3) Anti-spam: a few waiting orders at most, and a few per hour.
     now = time.time()
@@ -172,20 +148,61 @@ def customer_place_order():
         return jsonify({"ok": False, "error": "too many orders, please try again later"}), 429
 
     demo = bool(session.get("demo"))     # demo customer: the order stays in the demo sandbox
+    lat, lng, _ = core._snap_to_learned(me.get("phone", ""), cart["lat"], cart["lng"])
+    order = new_request(me.get("name") or "Customer", me.get("phone", ""), {**cart, "lat": lat, "lng": lng}, demo)
+    core.users.link_order(uid, order.id)
+    return jsonify({"ok": True, "id": order.id, "total": order.price, "fee": cart["fee"],
+                    "track_url": f"/track/{order.id}?k={core.track_key(order.id)}"})
+
+
+def checked_cart(body: dict):
+    """The checks every catalog order shares (app customers and /shop guests): items priced from the
+    catalog, the shop's minimum order and delivery fee, a map point and the building/room text.
+    Returns (cart, None) or (None, error response)."""
+    # 1) Items: visible products and whole quantities, priced from the catalog.
+    items, total, error = core.catalog_items(body.get("items"))
+    if error:
+        return None, core.bad_request(error)
+
+    # 1b) Shop rules: minimum order and delivery fee (never trusted from the browser).
+    shop = core.settings_store().all()
+    if total < shop["min_order"]:
+        return None, core.bad_request(f"minimum order is {shop['min_order']:g} yuan")
+    fee = delivery_fee_for(total, shop)
+
+    # 2) Where: a point on the map (GCJ-02, like the map) plus building / floor details.
+    try:
+        lat, lng = float(body.get("lat")), float(body.get("lng"))
+    except (TypeError, ValueError):
+        return None, core.bad_request("tap the map to set your location")
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):      # also rejects nan
+        return None, core.bad_request("tap the map to set your location")
+    address = str(body.get("address", "")).strip()
+    if not address:
+        return None, core.bad_request("add your address details (building, floor, room)", "address")
+    refused = core.arabic_refused(address=address)
+    if refused:
+        return None, refused
+    if len(address) > MAX_ADDRESS:
+        return None, core.bad_request(f"address is too long (max {MAX_ADDRESS} characters)", "address")
+    return {"items": items, "total": total, "fee": fee, "lat": lat, "lng": lng, "address": address}, None
+
+
+def new_request(name: str, phone: str, cart: dict, demo: bool = False) -> Order:
+    """Store a checked cart as an order the shop must Accept (REQUESTED), and ping the owner.
+    A demo order is a PENDING demo order instead, and never pings anyone."""
+    items, fee = cart["items"], cart["fee"]
     summary = ", ".join(f"{i['name']} x{i['qty']}" for i in items)
     if fee:
         summary += f", delivery {fee:g}"
-    lat, lng, _ = core._snap_to_learned(me.get("phone", ""), lat, lng)
-    order = Order(customer_name=me.get("name") or "Customer", lat=lat, lng=lng,
-                  phone=me.get("phone", ""), note=((core.DEMO_TAG if demo else "") + f"{address} | {summary}")[:200],
-                  price=round(total + fee, 2), status=OrderStatus.PENDING if demo else OrderStatus.REQUESTED,
+    order = Order(customer_name=name, lat=cart["lat"], lng=cart["lng"], phone=phone,
+                  note=((core.DEMO_TAG if demo else "") + f"{cart['address']} | {summary}")[:200],
+                  price=round(cart["total"] + fee, 2), status=OrderStatus.PENDING if demo else OrderStatus.REQUESTED,
                   items=json.dumps(items, ensure_ascii=False))
     core._store_add(order)
-    core.users.link_order(uid, order.id)
     if not demo:
         core._notify_new_request(order, summary)   # demo orders never ping the shop
-    return jsonify({"ok": True, "id": order.id, "total": order.price, "fee": fee,
-                    "track_url": f"/track/{order.id}?k={core.track_key(order.id)}"})
+    return order
 
 
 @core.app.route("/api/me/ai-order", methods=["POST"])
