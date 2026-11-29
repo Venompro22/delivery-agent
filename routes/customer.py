@@ -203,9 +203,10 @@ def customer_ai_order():
     by_id = {p["id"]: p for p in catalog}
     items = [{**{k: by_id[i["id"]][k] for k in ("id", "name", "unit", "price")}, "qty": i["qty"]}
              for i in found["items"]]
-    address = (found["address"] or "")[:MAX_ADDRESS]
+    address = owner_ai.scrub(found["address"] or "").strip()[:MAX_ADDRESS]
+    unmatched = [u for u in (owner_ai.scrub(x).strip() for x in found["unmatched"]) if u]   # no empty "skipped:"
     # Reply language follows the message: Chinese characters → Chinese, anything else → English
-    return jsonify({"ok": True, "items": items, "address": address, "unmatched": found["unmatched"],
+    return jsonify({"ok": True, "items": items, "address": address, "unmatched": unmatched,
                     "lang": owner_ai.reply_lang(text)})
 
 

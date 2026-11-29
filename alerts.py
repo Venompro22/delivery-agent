@@ -46,6 +46,8 @@ def telegram_call(method: str, payload: dict, timeout: float = 5):
     token = os.environ.get("TELEGRAM_TOKEN")
     if not token:
         return None
+    import owner_ai
+    payload = owner_ai.scrub(payload)                 # nothing Arabic is ever sent (owner_ai.scrub)
     try:
         import requests
         reply = requests.post(f"https://api.telegram.org/bot{token}/{method}", json=payload, timeout=timeout).json()

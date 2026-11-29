@@ -218,6 +218,23 @@ def viewer_overlay(resp):
 
 
 @app.after_request
+def no_arabic(resp):
+    """🈚 The app never shows Arabic script: user text that was typed in Darija is understood, but any
+    echo of it (parsed leftovers, names, error messages) is stripped from every page and API reply."""
+    if resp.direct_passthrough or resp.is_streamed:
+        return resp
+    if resp.mimetype == "application/json":
+        data = resp.get_json(silent=True)        # parsed: jsonify writes Arabic as \u escapes
+        if data is not None and owner_ai.ARABIC.search(json.dumps(data, ensure_ascii=False)):
+            resp.set_data(app.json.dumps(owner_ai.scrub(data)))
+    elif resp.mimetype == "text/html":
+        html = resp.get_data(as_text=True)
+        if owner_ai.ARABIC.search(html):
+            resp.set_data(owner_ai.scrub(html))
+    return resp
+
+
+@app.after_request
 def security_headers(resp):
     """🛡️ Extra browser protection on every response."""
     resp.headers["X-Content-Type-Options"] = "nosniff"

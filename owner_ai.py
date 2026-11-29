@@ -9,8 +9,21 @@ from __future__ import annotations
 import re
 
 CJK = re.compile(r"[一-鿿]")
-ARABIC = re.compile(r"[؀-ۿ]")
-# Latin-script Darija markers (digits stand for Arabic letters: 3=ع, 7=ح, 9=ق, 2=ء)
+# Arabic script: Arabic, Arabic Supplement, Presentation Forms A and B. Understood as input, never shown.
+ARABIC = re.compile(r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+")
+
+
+def scrub(value):
+    """The same value with every Arabic-script character removed (strings inside dicts/lists too).
+    Every web response and Telegram message goes through this, so typed Darija is never echoed."""
+    if isinstance(value, str):
+        return re.sub(r"  +", " ", ARABIC.sub("", value)) if ARABIC.search(value) else value
+    if isinstance(value, dict):
+        return {k: scrub(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [scrub(v) for v in value]
+    return value
+# Latin-script Darija markers (digits stand for Arabic letters: 3 = ain, 7 = haa, 9 = qaf, 2 = hamza)
 DARIJA_LATIN = re.compile(r"\b(ch7al|chhal|chal|chno|chnou|achno|chkoun|chkon|lyoum|lyom|lioum|dyal|talab|tlab|dial|"
                           r"simana|semana|ssimana|osbou3|flous|flouss|dkhl|dakhl|dkhlna|m3atl|m3tl|t3atl|"
                           r"t2khr|a7san|ahsan|kaytba3|kayba3|bzaf|bzzaf|sel3a|sl3a|wach|wesh|3tih|3ti|"
