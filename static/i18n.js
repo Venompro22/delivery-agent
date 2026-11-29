@@ -135,6 +135,9 @@
     "Accepting orders on the shop page": "店铺页面接受下单", "Message when not accepting orders": "暂停接单时显示的消息",
     "e.g. Closed today, back tomorrow at 9:00": "如：今天休息，明天 9:00 营业",
     "Shop link": "店铺链接", "Download QR code": "下载二维码",
+    "Shop location": "店铺位置", "(the max distance is measured from here)": "（最远配送距离从这里算）",
+    "Set your shop location. Until then the distance is measured from the default driver start.":
+      "请设置店铺位置。设置前，配送距离从默认的司机出发点算。",
     "New customers order here without an account. You accept each order on the Orders page.":
       "新顾客无需注册即可在这里下单，每个订单都要你在订单页面接单。",
     "Confirmed by you": "已由你确认", "Cancelled": "已取消", "Expired": "已过期", "Confirm": "确认",

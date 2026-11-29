@@ -191,3 +191,54 @@ def test_qr_code_is_a_png_for_the_owner_only(client):
     assert "attachment" in client.get("/api/shop/qr.png?download=1").headers["Content-Disposition"]
     page = client.get("/products").get_data(as_text=True)
     assert "Shop link" in page and "/api/shop/qr.png" in page
+
+
+# ---------- fixed shop location (the point max_km is measured from) ----------
+
+def test_distance_is_measured_from_the_saved_shop_location(client, catalog):
+    item = [{"id": catalog["water"]["id"], "qty": 1}]
+    start = (fileapp.driver.lat, fileapp.driver.lng)
+    shop_at = (start[0] + 0.05, start[1])                                       # ~5.5 km north of the driver start
+    settings(client, max_km="1", shop_lat=str(shop_at[0]), shop_lng=str(shop_at[1]))
+    r = guest(client, item)                                                     # ~200 m from the driver start
+    assert r.status_code == 400 and r.get_json()["field"] == "map"
+    assert guest(client, item, lat=shop_at[0] + 0.002, lng=shop_at[1]).status_code == 200
+    assert (fileapp.driver.lat, fileapp.driver.lng) == start                     # drivers' routes start as before
+
+
+def test_without_a_saved_location_the_driver_start_is_used_and_the_owner_sees_a_hint(client, catalog):
+    item = [{"id": catalog["water"]["id"], "qty": 1}]
+    settings(client, max_km="1")
+    assert guest(client, item).status_code == 200                               # near the driver start
+    assert guest(client, item, lat=fileapp.driver.lat + 0.05, phone="13800138001").status_code == 400
+    login(client, "owner-pass")
+    s = client.get("/api/settings/shop").get_json()
+    assert s["shop_lat"] is None and s["shop_lng"] is None
+    assert "Set your shop location" in client.get("/products").get_data(as_text=True)
+
+
+def test_only_the_owner_can_set_the_shop_location(client):
+    body = {"shop_lat": "30.3", "shop_lng": "119.7"}
+    assert client.put("/api/settings/shop", json=body).status_code == 401       # not logged in
+    login_driver(client)
+    assert client.put("/api/settings/shop", json=body).status_code == 403
+    client.post("/logout")
+    client.get("/demo?k=" + fileapp.demo_key())
+    assert client.put("/api/settings/shop", json=body).status_code == 403       # demo viewer
+    client.get("/try/exit")
+    login(client, "owner-pass")
+    assert client.get("/api/settings/shop").get_json()["shop_lat"] is None
+    s = client.put("/api/settings/shop", json=body).get_json()["settings"]
+    assert (s["shop_lat"], s["shop_lng"]) == (30.3, 119.7)
+
+
+def test_shop_location_is_validated(client):
+    login(client, "owner-pass")
+    for body in ({"shop_lat": "91", "shop_lng": "119"}, {"shop_lat": "30", "shop_lng": "181"},
+                 {"shop_lat": "abc", "shop_lng": "119"}, {"shop_lat": "30"}, {"shop_lat": "30", "shop_lng": ""},
+                 {"shop_lat": "nan", "shop_lng": "119"}, {"shop_lat": "inf", "shop_lng": "119"}):
+        assert client.put("/api/settings/shop", json=body).status_code == 400, body
+    assert client.get("/api/settings/shop").get_json()["shop_lat"] is None       # nothing saved
+    client.put("/api/settings/shop", json={"shop_lat": "30.3", "shop_lng": "119.7"})
+    s = client.put("/api/settings/shop", json={"shop_lat": "", "shop_lng": ""}).get_json()["settings"]
+    assert s["shop_lat"] is None and s["shop_lng"] is None                     # both empty clears it

@@ -14,6 +14,7 @@ from users import PHONE_RE
 import db
 import fileapp as core
 from routes.customer import checked_cart, new_request
+from settings import shop_point
 
 MAX_OPEN_PER_PHONE = 3        # guest orders still waiting for the shop, per phone number
 MAX_PER_IP_HOUR = 5           # guest orders per IP per hour
@@ -109,7 +110,9 @@ def shop_place_order():
     if refused:
         return refused
     if s["max_km"] > 0:
-        km = haversine_km(core.driver.lat, core.driver.lng, cart["lat"], cart["lng"])
+        # The saved shop location; until the owner sets one, the default driver start (as before).
+        lat, lng = shop_point(s) or (core.driver.lat, core.driver.lng)
+        km = haversine_km(lat, lng, cart["lat"], cart["lng"])
         if km > s["max_km"]:
             return core.bad_request(f"Too far: we deliver within {s['max_km']:g} km / "
                                     f"超出配送范围：{s['max_km']:g} 公里以内", "map")

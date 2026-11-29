@@ -19,6 +19,7 @@ DEFAULTS = {"delivery_fee": 0.0, "free_over": 0.0, "min_order": 0.0,
             "max_km": 0.0}             # max delivery distance from the shop for /shop guests; 0 = no limit
 FLAGS = {"accepting": True}            # the public /shop page takes orders
 TEXTS = {"closed_message": ""}         # shown on /shop when it doesn't
+POINT = ("shop_lat", "shop_lng")       # fixed shop location (GCJ-02, like the map) for max_km; None = not set
 MAX_VALUE = 10000
 MAX_TEXT = 200
 
@@ -51,7 +52,25 @@ def clean(body: dict) -> tuple[dict, str | None]:
             if owner_ai.arabic_field(**{key: text}):
                 return {}, owner_ai.NO_ARABIC
             out[key] = text
+    if any(k in body for k in POINT):              # both together; both empty clears the point
+        raw = [str(body.get(k) if body.get(k) is not None else "").strip() for k in POINT]
+        if raw == ["", ""]:
+            out.update(dict.fromkeys(POINT))
+        else:
+            try:
+                lat, lng = float(raw[0]), float(raw[1])
+            except ValueError:
+                return {}, "shop location: latitude and longitude must be numbers"
+            if not (-90 <= lat <= 90 and -180 <= lng <= 180):    # also rejects nan / inf
+                return {}, "shop location is out of range"
+            out.update(shop_lat=round(lat, 6), shop_lng=round(lng, 6))
     return out, None
+
+
+def shop_point(settings: dict):
+    """(lat, lng) of the saved shop location, or None when the owner never set it."""
+    lat, lng = settings.get("shop_lat"), settings.get("shop_lng")
+    return (lat, lng) if lat is not None and lng is not None else None
 
 
 def delivery_fee_for(subtotal: float, settings: dict) -> float:
@@ -73,7 +92,7 @@ class SettingsStore:
 
     def all(self) -> dict:
         """Every setting, with defaults for the ones never saved."""
-        values = {**DEFAULTS, **FLAGS, **TEXTS}
+        values = {**DEFAULTS, **FLAGS, **TEXTS, **dict.fromkeys(POINT)}
         con = db.connect(self.path)
         try:
             rows = con.execute("SELECT key, value FROM shop_settings").fetchall()
@@ -84,7 +103,7 @@ class SettingsStore:
                 values[key] = value
             elif key in FLAGS:
                 values[key] = value == "1"
-            elif key in DEFAULTS:
+            elif key in DEFAULTS or key in POINT:
                 try:
                     values[key] = float(value)
                 except ValueError:
@@ -96,6 +115,8 @@ class SettingsStore:
         try:
             for key, value in values.items():
                 con.execute("DELETE FROM shop_settings WHERE key = ?", (key,))
+                if value is None:
+                    continue                           # cleared: no row means "not set"
                 stored = ("1" if value else "0") if key in FLAGS else str(value)
                 con.execute("INSERT INTO shop_settings (key, value) VALUES (?, ?)", (key, stored))
             con.commit()
