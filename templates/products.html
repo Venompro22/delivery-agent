@@ -19,6 +19,11 @@
   <link rel="stylesheet" href="/static/pro.css?v={{ asset_v }}"/>
   <link rel="stylesheet" href="/static/css/theme.css?v={{ asset_v }}"/>
   <link rel="stylesheet" href="/static/css/ui.css?v={{ asset_v }}"/>
+  <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css?v={{ asset_v }}"/>
+  <style>
+    /* Shop location picker: small on phones, never steals the page scroll */
+    #shop-map { height: 220px; margin-top: 8px; border-radius: 12px; overflow: hidden; z-index: 0; }
+  </style>
   <script src="/static/ui.js?v={{ asset_v }}" defer></script>
 </head>
 <body class="app">
@@ -51,6 +56,8 @@
       </div>
       <div class="meta" style="margin-top:10px"><b>Shop location</b> (the max distance is measured from here)</div>
       <div id="s-where-hint" class="meta" style="color:var(--warn, #f59e0b)" hidden>Set your shop location. Until then the distance is measured from the default driver start.</div>
+      <div id="shop-map" role="application" aria-label="Shop location map: tap to set the shop location"></div>
+      <div class="meta" style="margin-top:4px">Tap the map or drag the pin. You can also type the coordinates.</div>
       <div style="display:flex; gap:8px; align-items:center; margin-top:6px">
         <input id="s-lat" placeholder="Latitude" inputmode="decimal" autocomplete="off" style="flex:1"/>
         <input id="s-lng" placeholder="Longitude" inputmode="decimal" autocomplete="off" style="flex:1"/>
@@ -99,6 +106,7 @@
   </dialog>
 
   <script src="/static/font-load.js?v={{ asset_v }}"></script>
+  <script src="/static/vendor/leaflet/leaflet.js?v={{ asset_v }}"></script>
   <script>
     let products = [];
 
@@ -235,14 +243,50 @@
       document.getElementById('s-lat').value = s.shop_lat ?? '';
       document.getElementById('s-lng').value = s.shop_lng ?? '';
       document.getElementById('s-where-hint').hidden = s.shop_lat != null && s.shop_lng != null;
+      if (s.shop_lat != null && s.shop_lng != null) placeShop(s.shop_lat, s.shop_lng, true);
     }
+
+    // ---------- Shop location map: same tiles as the dashboard (Esri everywhere, Gaode in China).
+    // Everything here is GCJ-02, like the Gaode tiles and the stored orders. ----------
+    const CHINA_VIEW = L.latLngBounds([18, 73], [54, 135.5]);
+    const shopMap = L.map('shop-map', {
+      zoomSnap: 0.25,
+      scrollWheelZoom: false,          // the mouse wheel scrolls the page, not the map
+      dragging: !L.Browser.mobile,     // phones: one finger scrolls the page; pinch zooms; tap / pin drag still work
+      attributionControl: false,
+    }).setView({{ start|tojson }}, 15);  // no saved location yet: the default driver start
+    const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+    L.tileLayer(ESRI + 'Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18, maxNativeZoom: 16, noWrap: true}).addTo(shopMap);
+    L.tileLayer(ESRI + 'Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18, maxNativeZoom: 16, noWrap: true}).addTo(shopMap);
+    L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=' + (window.devicePixelRatio > 1 ? 2 : 1) +
+                '&style=8&x={x}&y={y}&z={z}',
+                {subdomains: ['1', '2', '3', '4'], maxZoom: 18, noWrap: true, bounds: CHINA_VIEW, minZoom: 6}).addTo(shopMap);
+    let shopPin = null;
+    function fillShop(lat, lng) {
+      document.getElementById('s-lat').value = lat.toFixed(6);
+      document.getElementById('s-lng').value = lng.toFixed(6);
+    }
+    // Move (or create) the pin; center = also recenter the map on it
+    function placeShop(lat, lng, center) {
+      if (!shopPin) {
+        shopPin = L.marker([lat, lng], {draggable: true, autoPan: true}).addTo(shopMap);
+        shopPin.on('dragend', () => { const p = shopPin.getLatLng(); fillShop(p.lat, p.lng); });
+      } else shopPin.setLatLng([lat, lng]);
+      if (center) shopMap.setView([lat, lng], Math.max(shopMap.getZoom(), 16));
+    }
+    shopMap.on('click', e => { placeShop(e.latlng.lat, e.latlng.lng, false); fillShop(e.latlng.lat, e.latlng.lng); });
+    // Typed coordinates (the fallback) move the pin too, when both are valid
+    ['s-lat', 's-lng'].forEach(id => document.getElementById(id).addEventListener('change', () => {
+      const lat = parseFloat(document.getElementById('s-lat').value), lng = parseFloat(document.getElementById('s-lng').value);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) placeShop(lat, lng, true);
+    }));
     // The phone/computer gives WGS-84; the shop point is stored in GCJ-02 like the map and the orders
     function shopHere() {
       if (!navigator.geolocation || !window.isSecureContext) { ui.toast('Could not get your location', 'error'); return; }
       navigator.geolocation.getCurrentPosition(p => {
-        const [lat, lng] = wgs2gcj(p.coords.latitude, p.coords.longitude);
-        document.getElementById('s-lat').value = lat.toFixed(6);
-        document.getElementById('s-lng').value = lng.toFixed(6);
+        const [lat, lng] = wgs2gcj(p.coords.latitude, p.coords.longitude);   // phone WGS-84 -> map GCJ-02
+        fillShop(lat, lng);
+        placeShop(lat, lng, true);
       }, () => ui.toast('Could not get your location', 'error'), {enableHighAccuracy: true, timeout: 15000});
     }
     const shopUrl = document.getElementById('shop-url');

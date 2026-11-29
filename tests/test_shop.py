@@ -242,3 +242,14 @@ def test_shop_location_is_validated(client):
     client.put("/api/settings/shop", json={"shop_lat": "30.3", "shop_lng": "119.7"})
     s = client.put("/api/settings/shop", json={"shop_lat": "", "shop_lng": ""}).get_json()["settings"]
     assert s["shop_lat"] is None and s["shop_lng"] is None                     # both empty clears it
+
+
+def test_products_page_has_the_shop_location_map(client):
+    login(client, "owner-pass")
+    html = client.get("/products").get_data(as_text=True)
+    assert 'id="shop-map"' in html and "height: 220px" in html
+    assert html.index("vendor/leaflet/leaflet.js") < html.index("L.map('shop-map'")    # Leaflet before the map
+    assert f"setView([{fileapp.driver.lat}, {fileapp.driver.lng}], 15)" in html        # unset: the driver start
+    assert "scrollWheelZoom: false" in html and "dragging: !L.Browser.mobile" in html  # no scroll hijack
+    assert "webrd0{s}.is.autonavi.com" in html and "World_Light_Gray_Base" in html     # dashboard tiles
+    assert 'id="s-lat"' in html and 'id="s-lng"' in html                               # typed fallback kept

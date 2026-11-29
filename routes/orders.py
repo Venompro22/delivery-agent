@@ -411,7 +411,8 @@ def update_shop_settings():
 @core.app.route("/products")
 @core.owner_required
 def products_page():
-    return render_template("products.html", is_owner=core.current_role() == "owner")
+    return render_template("products.html", is_owner=core.current_role() == "owner",
+                           start=[core.driver.lat, core.driver.lng])   # the shop map's center until a location is saved
 
 
 @core.app.route("/api/products")
