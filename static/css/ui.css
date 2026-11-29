@@ -1,0 +1,28 @@
+/* 💬 ui.toast / ui.confirm / ui.show (see ui.js) */
+.ui-toasts { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  z-index: 100000; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none;
+  width: min(420px, calc(100vw - 32px)); }
+.ui-toast { background: #1c2230; color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .3); transition: opacity .35s, transform .35s; text-align: center;
+  overflow-wrap: anywhere; }
+.ui-toast.ui-ok { background: #1f7a45; }
+.ui-toast.ui-error { background: #b4232a; }
+.ui-toast.out { opacity: 0; transform: translateY(8px); }
+.ui-dlg { width: min(420px, calc(100vw - 32px)); padding: 20px; border-radius: 14px;
+  border: 1px solid var(--border, #2a3140); background: var(--surface, #161b26); color: var(--text, #e8ecf3);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .4); }
+.ui-dlg::backdrop { background: rgba(0, 0, 0, .55); }
+.ui-title { margin: 0 0 10px; font-size: 17px; }
+.ui-msg { margin: 0 0 14px; font-size: 15px; line-height: 1.45; }
+.ui-copybox { width: 100%; box-sizing: border-box; padding: 10px; margin: 0 0 14px; font: 15px/1.4 ui-monospace, monospace;
+  background: var(--bg, #0e1117); color: inherit; border: 1px solid var(--border, #2a3140); border-radius: 8px; resize: none; }
+.ui-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.ui-btn { min-width: 92px; padding: 10px 14px; font-size: 15px; font-weight: 600; border-radius: 8px; cursor: pointer;
+  background: var(--bg, #0e1117); color: var(--text, #e8ecf3); border: 1px solid var(--border, #2a3140); }
+.ui-btn.ui-primary { background: var(--accent, #3b82f6); border-color: var(--accent, #3b82f6); color: #fff; }
+.ui-btn.ui-danger { background: #c62f37; border-color: #c62f37; color: #fff; }
+@media (max-width: 600px) {
+  .ui-dlg { margin: auto 0 0; width: 100vw; max-width: 100vw; border-radius: 16px 16px 0 0;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .ui-actions .ui-btn { flex: 1; }
+}

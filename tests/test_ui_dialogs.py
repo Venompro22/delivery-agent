@@ -16,8 +16,8 @@ def test_owner_pages_have_no_native_dialogs(client):
         assert not NATIVE.search(scripts), page
 
 
-def test_pro_js_defines_the_ui_kit():
-    js = open(os.path.join(os.path.dirname(__file__), "..", "static", "pro.js"), encoding="utf-8").read()
+def test_ui_js_defines_the_ui_kit():
+    js = open(os.path.join(os.path.dirname(__file__), "..", "static", "ui.js"), encoding="utf-8").read()
     for name in ("window.ui", "function toast", "function confirmBox", "function show", "async function copy"):
         assert name in js
 
@@ -36,3 +36,19 @@ def test_product_errors_name_their_field(client):
     assert r.status_code == 400 and r.get_json()["field"] == "price"
     r = client.post("/api/products", json={"name": "Tea", "price": "abc"})
     assert r.status_code == 400 and r.get_json()["field"] == "price"
+
+
+def test_every_page_that_calls_ui_loads_it(client):
+    login(client, "owner-pass")
+    for page in ("/", "/orders", "/products", "/drivers", "/stats"):
+        html = client.get(page).get_data(as_text=True)
+        assert "/static/ui.js" in html and "/static/css/ui.css" in html, page
+
+
+def test_customer_screen_uses_in_page_dialogs(client):
+    client.get("/try/customer")
+    html = client.get("/me").get_data(as_text=True)
+    assert "/static/ui.js" in html
+    scripts = "\n".join(re.findall(r"<script>(.*?)</script>", html, re.S))
+    assert not NATIVE.search(scripts)
+    assert "keep: '保留'" in html

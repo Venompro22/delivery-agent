@@ -16,6 +16,8 @@
   <title>我的订单 · 智送管家</title>
   <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css?v={{ asset_v }}"/>
   <link rel="stylesheet" href="/static/css/me-pro.css?v={{ asset_v }}"/>
+  <link rel="stylesheet" href="/static/css/ui.css?v={{ asset_v }}"/>
+  <script src="/static/ui.js?v={{ asset_v }}" defer></script>
 </head>
 <body>
   <div id="map"></div>
@@ -80,7 +82,7 @@
             addr: 'Building, floor, room (e.g. Bldg 5, room 302)', place: 'Place order', total: n => `Total ¥${n}`,
             needItems: 'Choose at least one product', needPin: 'Tap the map to set the delivery spot',
             needAddr: 'Add your building and room', placed: 'Order sent! The shop will confirm it soon.',
-            cancel: 'Cancel', cancelAsk: 'Cancel this order?', here: 'Deliver here',
+            cancel: 'Cancel', keep: 'Keep', cancelAsk: 'Cancel this order?', here: 'Deliver here',
             again: 'Order again', againGone: 'Some products are not sold any more',
             fee: n => `Delivery ¥${n}`, feeFree: 'Free delivery', freeOver: n => `free over ¥${n}`, minOrder: n => `Minimum order ¥${n}`,
             waiting: 'Waiting for the shop to confirm', onWay: 'On the way', eta: 'Arriving around',
@@ -97,7 +99,7 @@
             shop: '立即下单', where: '在地图上点一下送货位置，再填楼号和房间号～',
             addr: '楼号、楼层、房间（如 5号楼302）', place: '下单', total: n => `合计 ¥${n}`,
             needItems: '先选一件商品吧', needPin: '在地图上点一下送货位置', needAddr: '填一下楼号和房间号',
-            placed: '下单成功！商家确认后马上配送～', cancel: '取消', cancelAsk: '确定取消这个订单吗？', here: '送到这里',
+            placed: '下单成功！商家确认后马上配送～', cancel: '取消', keep: '保留', cancelAsk: '确定取消这个订单吗？', here: '送到这里',
             again: '再来一单', againGone: '有些商品已下架啦',
             fee: n => `配送费 ¥${n}`, feeFree: '免配送费', freeOver: n => `满¥${n}免配送费`, minOrder: n => `起送价 ¥${n}`,
             waiting: '等商家确认中', onWay: '配送中', eta: '预计送达',
@@ -309,7 +311,7 @@
       try { d = await (await fetch(`/api/me/orders/${encodeURIComponent(id)}/trail`)).json(); } catch (e) { return; }
       [pastLn, pastHome].forEach(l => { if (l) map.removeLayer(l); });
       pastLn = pastHome = null;
-      if (!d.ok || !d.trail.length) { alert(T.noRoute); return; }
+      if (!d.ok || !d.trail.length) { ui.toast(T.noRoute); return; }
       const dest = [d.lat, d.lng];
       pastLn = L.polyline([...d.trail, dest], { color: '#64748b', weight: 5, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(map);
       pastHome = L.circleMarker(dest, { radius: 7, color: '#fff', weight: 3, fillColor: '#16a34a', fillOpacity: 1, interactive: false }).addTo(map);
@@ -412,9 +414,9 @@
       $('shop').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     async function cancelOrder(id) {
-      if (!confirm(T.cancelAsk)) return;
+      if (!await ui.confirm(T.cancelAsk, { ok: T.cancel, cancel: T.keep, danger: true })) return;
       const d = await (await fetch(`/api/me/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' })).json();
-      if (!d.ok) { alert(d.error || 'Error'); return; }
+      if (!d.ok) { ui.toast(d.error || 'Error', 'error'); return; }
       loadLive(); loadOrders();
     }
     $('claim').onclick = async () => {
