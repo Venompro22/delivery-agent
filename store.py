@@ -39,6 +39,11 @@ CREATE TABLE IF NOT EXISTS orders (
     route_rank      INTEGER
 )
 """
+# Columns added after the first release, oldest first (databases made before each feature).
+MIGRATIONS = (("driver_id", "TEXT"), ("rating", "INTEGER"), ("proof", "TEXT"),            # drivers, ratings, proofs
+              ("price", "REAL"), ("pay_method", "TEXT DEFAULT ''"), ("paid_at", "REAL"),  # payments
+              ("items", "TEXT DEFAULT ''"), ("trail", "TEXT DEFAULT ''"),               # ordering, trails
+              ("route_rank", "INTEGER"))                                                 # confirmed reroutes
 
 
 class OrderStore:
@@ -50,22 +55,9 @@ class OrderStore:
         try:
             con.execute(SCHEMA)
             cols = {r[1] for r in con.execute("PRAGMA table_info(orders)")}
-            if "driver_id" not in cols:         # migration: databases made before driver accounts
-                con.execute("ALTER TABLE orders ADD COLUMN driver_id TEXT")
-            if "rating" not in cols:            # migration: databases made before ratings
-                con.execute("ALTER TABLE orders ADD COLUMN rating INTEGER")
-            if "proof" not in cols:             # migration: databases made before proof photos
-                con.execute("ALTER TABLE orders ADD COLUMN proof TEXT")
-            if "price" not in cols:             # migration: databases made before payments
-                con.execute("ALTER TABLE orders ADD COLUMN price REAL")
-                con.execute("ALTER TABLE orders ADD COLUMN pay_method TEXT DEFAULT ''")
-                con.execute("ALTER TABLE orders ADD COLUMN paid_at REAL")
-            if "items" not in cols:             # migration: databases made before customer ordering
-                con.execute("ALTER TABLE orders ADD COLUMN items TEXT DEFAULT ''")
-            if "trail" not in cols:             # migration: databases made before saved delivery trails
-                con.execute("ALTER TABLE orders ADD COLUMN trail TEXT DEFAULT ''")
-            if "route_rank" not in cols:        # migration: databases made before confirmed reroutes
-                con.execute("ALTER TABLE orders ADD COLUMN route_rank INTEGER")
+            for col, decl in MIGRATIONS:
+                if col not in cols:
+                    db.add_column(con, "orders", col, decl)
             con.commit()
         finally:
             con.close()

@@ -73,12 +73,12 @@ class UserStore:
             con.execute(SCHEMA)
             cols = {r[1] for r in con.execute("PRAGMA table_info(users)")}
             if "pw_version" not in cols:      # +1 at every password change → old sessions die
-                con.execute("ALTER TABLE users ADD COLUMN pw_version INTEGER NOT NULL DEFAULT 0")
+                db.add_column(con, "users", "pw_version", "INTEGER NOT NULL DEFAULT 0")
             if "must_change" not in cols:     # 1 after an owner reset
-                con.execute("ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0")
+                db.add_column(con, "users", "must_change", "INTEGER NOT NULL DEFAULT 0")
             for col in ("lat", "lng", "located_at", "seen_at"):     # 📍 last GPS position (no history kept)
                 if col not in cols:
-                    con.execute(f"ALTER TABLE users ADD COLUMN {col} REAL")
+                    db.add_column(con, "users", col, "REAL")
             con.commit()
         finally:
             con.close()

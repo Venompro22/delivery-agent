@@ -156,3 +156,17 @@ def connect(sqlite_path: str, dict_rows: bool = False):
     if dict_rows:
         con.row_factory = sqlite3.Row
     return con
+
+
+def add_column(con, table: str, col: str, decl: str) -> None:
+    """ALTER TABLE ... ADD COLUMN that is safe when two processes migrate at the same time
+    (Render can start more than one): a column that already exists counts as done.
+    Callers still check PRAGMA table_info first, so a normal start runs no ALTER at all."""
+    if isinstance(con, PgConnection):
+        con.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {decl}")
+        return
+    try:
+        con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+    except sqlite3.OperationalError as e:
+        if "duplicate column" not in str(e).lower():
+            raise

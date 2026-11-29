@@ -43,6 +43,7 @@ class Event:
     dedup_s: float = DEDUP_S
     action: dict | None = None      # a suggestion: stored as an owner-AI preview, Confirm / Cancel buttons
     token: str = ""                 # set when the suggestion is stored
+    on_sent: object = None          # called with True/False after run_tick sent it (Telegram said ok?)
 
     @property
     def dkey(self) -> str:
@@ -224,7 +225,7 @@ class EventStore:
         try:
             con.execute(SCHEMA)
             if "dkey" not in {r[1] for r in con.execute("PRAGMA table_info(gps_events)")}:
-                con.execute("ALTER TABLE gps_events ADD COLUMN dkey TEXT")      # migration: phase 1 tables
+                db.add_column(con, "gps_events", "dkey", "TEXT")      # migration: phase 1 tables
             con.execute("UPDATE gps_events SET dkey = kind WHERE dkey IS NULL")
             for ix in INDEXES:
                 con.execute(ix)
@@ -324,18 +325,19 @@ def buttons(e: Event) -> list | None:
     return [{"text": t, "callback_data": f"{c}:{e.token}"} for t, c in BUTTONS] if e.token else None
 
 
-def run_tick(send) -> None:
+def run_tick(send, now: float | None = None) -> None:
     """One background tick: the skills, then Telegram for whatever is new.
-    send(text) for alerts, send(text, buttons) for suggestions."""
-    for e in tick():
+    send(text) for alerts, send(text, buttons) for suggestions; send returns True when Telegram said ok."""
+    for e in tick(now):
         b, text = buttons(e), telegram_text(e)
         if len(text) > TELEGRAM_MAX:         # a long daily report: English and Chinese separately
-            for part in (e.message_en, e.message_zh):
-                send(PHONE_RE.sub("", part)[:TELEGRAM_MAX])
+            ok = all([send(PHONE_RE.sub("", part)[:TELEGRAM_MAX]) for part in (e.message_en, e.message_zh)])
         elif b:
-            send(text, b)
+            ok = send(text, b)
         else:
-            send(text)
+            ok = send(text)
+        if e.on_sent:
+            e.on_sent(bool(ok))
 
 
 def answer(text: str, now: float | None = None):

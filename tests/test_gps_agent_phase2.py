@@ -259,6 +259,16 @@ def report_day():
     return uid, late
 
 
+def report_ticks(answers):
+    """run_tick with a fake Telegram that answers ok / not ok from `answers` (default ok)."""
+    sent = []
+
+    def send(text, buttons=None):
+        sent.append(text)
+        return answers.pop(0) if answers else True
+    return sent, lambda h, m: gps_agent.core.run_tick(send, at_local(h, m))
+
+
 def test_daily_report_sent_once_at_22_even_after_a_restart(client, monkeypatch):
     uid, late = report_day()
     assert gps_agent.tick(at_local(21, 59)) == []                  # not before 22:00
@@ -269,10 +279,61 @@ def test_daily_report_sent_once_at_22_even_after_a_restart(client, monkeypatch):
     assert "2 deliveries" in en and "on time 50%" in en
     assert "stopped 10 min away from stops" in en
     assert f"late: order {late.id} (off route)" in en and "偏离路线" in zh and "日报" in zh
+    events[0].on_sent(True)                                        # Telegram said ok
     assert gps_agent.tick(at_local(22, 15)) == []
     monkeypatch.setattr(core, "REGISTRY", [type(s)() for s in core.REGISTRY])   # a restart
     monkeypatch.setattr(core, "_events", None)
     assert gps_agent.tick(at_local(22, 20)) == []
+
+
+def test_daily_report_retries_every_10_min_until_telegram_says_ok(client):
+    report_day()
+    sent, run = report_ticks([False, False])                       # Telegram fails twice
+    run(22, 5)
+    assert len(sent) == 1                                          # failed: not marked sent
+    run(22, 10)
+    assert len(sent) == 1                                          # waits 10 min
+    run(22, 15)
+    assert len(sent) == 2                                          # second try, fails too
+    run(22, 25)
+    assert len(sent) == 3 and "Daily report" in sent[-1]           # third try, ok
+    for h, m in ((22, 35), (23, 0), (23, 59)):
+        run(h, m)
+    assert len(sent) == 3                                          # never again that day
+
+
+def test_daily_report_lease_lets_only_one_worker_send(client, monkeypatch):
+    report_day()
+    sent, run = report_ticks([False])
+    run(22, 5)                                                     # worker A: fails
+    monkeypatch.setattr(core, "REGISTRY", [type(s)() for s in core.REGISTRY])   # worker B, fresh memory
+    run(22, 6)
+    assert len(sent) == 1                                          # A still holds the 10 min lease
+    run(22, 16)
+    assert len(sent) == 2                                          # lease over: B (10 min after its look) sends, ok
+    monkeypatch.setattr(core, "REGISTRY", [type(s)() for s in core.REGISTRY])   # worker A again
+    run(22, 30)
+    assert len(sent) == 2
+
+
+def test_daily_report_claim_is_atomic(client):
+    from gps_agent.skills import daily_report
+    t = at_local(22, 5)
+    assert daily_report.claim("2026-01-01", t) is True
+    assert daily_report.claim("2026-01-01", t) is False            # the same moment, a second worker
+
+
+def test_telegram_ok_false_is_a_failed_send(monkeypatch):
+    import alerts
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "1")
+    monkeypatch.setattr(alerts, "telegram_call", lambda m, p, timeout=5: {"ok": False, "error_code": 429})
+    assert alerts._telegram("x") is False
+    monkeypatch.setattr(alerts, "telegram_call", lambda m, p, timeout=5: None)       # unreachable
+    assert alerts._telegram("x") is False
+    monkeypatch.setattr(alerts, "telegram_call", lambda m, p, timeout=5: {"ok": True, "result": {}})
+    assert alerts._telegram("x") is True
+    monkeypatch.delenv("TELEGRAM_CHAT_ID")
+    assert alerts._telegram("x") is False
 
 
 def test_daily_report_skips_a_day_without_activity(client):

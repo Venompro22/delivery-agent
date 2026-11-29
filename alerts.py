@@ -56,19 +56,22 @@ def telegram_call(method: str, payload: dict, timeout: float = 5):
 
 
 def telegram_api(method: str, payload: dict) -> bool:
-    """Call one Bot API method. Never raises; False when unset or unreachable."""
-    return telegram_call(method, payload) is not None
+    """Call one Bot API method. Never raises; True only when Telegram answered ok."""
+    reply = telegram_call(method, payload)
+    return bool(reply and reply.get("ok"))
 
 
-def _telegram(text: str, buttons: list | None = None) -> None:
+def _telegram(text: str, buttons: list | None = None) -> bool:
     """Best-effort push to the owner. Silently skipped if unset or unreachable (blocked, offline).
-    buttons: one row of inline buttons [{"text", "callback_data"}] (GPS agent suggestions)."""
+    buttons: one row of inline buttons [{"text", "callback_data"}] (GPS agent suggestions).
+    True only when Telegram answered ok (the daily report retries otherwise)."""
     chat_id = os.environ.get("TELEGRAM_CHAT_ID")
-    if chat_id:
-        payload = {"chat_id": chat_id, "text": text}
-        if buttons:
-            payload["reply_markup"] = {"inline_keyboard": [buttons]}
-        telegram_api("sendMessage", payload)
+    if not chat_id:
+        return False
+    payload = {"chat_id": chat_id, "text": text}
+    if buttons:
+        payload["reply_markup"] = {"inline_keyboard": [buttons]}
+    return telegram_api("sendMessage", payload)
 
 
 def notify(event: str, ip: str = "", who: str = "", detail: str = "") -> None:

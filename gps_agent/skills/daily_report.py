@@ -1,7 +1,9 @@
 """daily_report: once a day at 22:00 shop time (the app runs in SHOP_TZ), one message with each
 driver's day: km driven, minutes stopped away from stops, deliveries, on-time %, late orders with
-the agent's reason when it saw one. The day is claimed in gps_reports first, so a restart (or a
-second worker) never sends it twice. Days without any activity are skipped."""
+the agent's reason when it saw one. Days without any activity are skipped.
+Sending: each attempt first takes a 10 min lease on the day's row in gps_reports (one atomic UPDATE,
+so two workers never both send). The day is marked sent only when Telegram answers ok; otherwise
+the lease runs out and the next attempt is 10 min later, until 23:59."""
 from __future__ import annotations
 
 import os
@@ -19,11 +21,14 @@ MAX_GAP_S = 3600         # ponytail: a gap can also be the phone switched off; c
 REASONS = (("off_route", "off route", "偏离路线"), ("stopped", "long stop", "长时间停留"),
            ("gps_lost", "GPS lost", "GPS 信号丢失"))
 
+RETRY_S = 600            # a failed send is tried again 10 min later (also the lease of one attempt)
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS gps_reports (
     day     TEXT PRIMARY KEY,
     at      REAL NOT NULL,
-    sent    INTEGER NOT NULL DEFAULT 0
+    sent    INTEGER NOT NULL DEFAULT 0,
+    next_at REAL NOT NULL DEFAULT 0
 )
 """
 
@@ -34,11 +39,16 @@ def _path():
 
 
 def claim(day: str, now: float) -> bool:
-    """True only for the first caller for this day (the primary key makes it atomic)."""
+    """True when this caller may try to send today's report now. The row's next_at is a lease:
+    the UPDATE moves it RETRY_S ahead only if nobody holds it and the day is not sent yet."""
     con = db.connect(_path())
     try:
         con.execute(SCHEMA)
-        n = con.execute("INSERT OR IGNORE INTO gps_reports (day, at, sent) VALUES (?, ?, 0)", (day, now)).rowcount
+        if "next_at" not in {r[1] for r in con.execute("PRAGMA table_info(gps_reports)")}:
+            db.add_column(con, "gps_reports", "next_at", "REAL NOT NULL DEFAULT 0")
+        con.execute("INSERT OR IGNORE INTO gps_reports (day, at, sent, next_at) VALUES (?, ?, 0, 0)", (day, now))
+        n = con.execute("UPDATE gps_reports SET next_at = ? WHERE day = ? AND sent = 0 AND next_at <= ?",
+                        (now + RETRY_S, day, now)).rowcount
         con.commit()
     finally:
         con.close()
@@ -46,6 +56,7 @@ def claim(day: str, now: float) -> bool:
 
 
 def mark_sent(day: str) -> None:
+    """Sent (or nothing to send): no more attempts today."""
     con = db.connect(_path())
     try:
         con.execute("UPDATE gps_reports SET sent = 1 WHERE day = ?", (day,))
@@ -122,22 +133,26 @@ class DailyReport(Skill):
     order = 90
 
     def __init__(self):
-        self.done_day = None                 # in memory: after the claim, later ticks cost nothing
+        self.wait = (None, 0.0)              # (day, time): skip the database until then (or for good: inf)
 
     def check(self, state, now):
         lt = time.localtime(now)
         day = time.strftime("%Y-%m-%d", lt)
-        if lt.tm_hour < REPORT_HOUR or self.done_day == day:
+        if lt.tm_hour < REPORT_HOUR or (self.wait[0] == day and now < self.wait[1]):
             return []
-        self.done_day = day
+        self.wait = (day, now + RETRY_S)
         if not claim(day, now):
-            return []                        # already sent (or skipped) before a restart
+            return []                        # sent already, or another worker / attempt holds the lease
         start = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
         text = build(start, now)
         if not text:
-            return []                        # a day without activity: nothing to send
+            mark_sent(day)                   # a day without activity: nothing to send, ever
+            self.wait = (day, float("inf"))
+            return []
         return [Event("all", "daily_report", "report", text[0], text[1], {"day": day},
-                      key=f"daily_report:{day}", dedup_s=0)]
+                      key=f"daily_report:{day}", dedup_s=0, on_sent=lambda ok: self.sent(day, ok))]
 
-    def act(self, event):
-        mark_sent(event.data["day"])
+    def sent(self, day, ok):
+        if ok:
+            mark_sent(day)
+            self.wait = (day, float("inf"))
