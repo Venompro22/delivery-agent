@@ -36,3 +36,11 @@ def test_page_has_the_dialog_and_no_prompt_edit(client):
     html = client.get("/orders").get_data(as_text=True)
     assert 'id="edit-dlg"' in html and "showModal()" in html
     assert "prompt('Customer name" not in html
+
+
+def test_general_error_box_is_not_a_field_tip(client):
+    """fieldError() reuses the element right after an input if it has class field-err;
+    the dialog's general error box must not have it, or field errors land in a hidden box."""
+    login(client, "owner-pass")
+    html = client.get("/orders").get_data(as_text=True)
+    assert 'id="ed-error" class="dlg-error"' in html

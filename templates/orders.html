@@ -57,7 +57,7 @@
       <textarea id="ed-note" rows="3" maxlength="200"></textarea>
       <label for="ed-price">Price ¥ (optional)</label>
       <input id="ed-price" inputmode="decimal" autocomplete="off"/>
-      <div id="ed-error" class="field-err" role="alert" hidden></div>
+      <div id="ed-error" class="dlg-error" role="alert" hidden></div>
       <div class="dlg-actions">
         <button type="button" class="btn" id="ed-cancel">Cancel</button>
         <button type="submit" class="btn primary" id="ed-save">Save</button>
@@ -149,7 +149,7 @@
       document.getElementById('ed-phone').value = o.phone || '';
       document.getElementById('ed-note').value = o.note || '';
       document.getElementById('ed-price').value = o.price ?? '';
-      edForm.querySelectorAll('.field-err:not(#ed-error)').forEach(el => el.remove());
+      edForm.querySelectorAll('.field-err').forEach(el => el.remove());
       edForm.querySelectorAll('.invalid').forEach(el => el.classList.remove('invalid'));
       edError.hidden = true;
       dlg.showModal();
