@@ -157,6 +157,9 @@ def customer_place_order():
     address = str(body.get("address", "")).strip()
     if not address:
         return core.bad_request("add your address details (building, floor, room)")
+    refused = core.arabic_refused(address=address)
+    if refused:
+        return refused
     if len(address) > MAX_ADDRESS:
         return core.bad_request(f"address is too long (max {MAX_ADDRESS} characters)")
 

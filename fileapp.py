@@ -443,8 +443,15 @@ def fmt(epoch):
     return datetime.fromtimestamp(epoch).strftime("%H:%M") if epoch else "--"
 
 
-def bad_request(message):
-    return jsonify({"ok": False, "error": message}), 400
+def bad_request(message, field=None):
+    """400 with the message; `field` names the input it belongs to (the page shows it there)."""
+    return jsonify({"ok": False, "error": message, **({"field": field} if field else {})}), 400
+
+
+def arabic_refused(**values):
+    """400 "Please use Chinese or English" for the first saved field with Arabic script, else None."""
+    field = owner_ai.arabic_field(**values)
+    return bad_request(owner_ai.NO_ARABIC, field) if field else None
 
 
 def driver_for(uid):

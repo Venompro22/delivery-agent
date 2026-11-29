@@ -28,6 +28,9 @@ MAX_NAME, MAX_UNIT, MAX_PRICE = 60, 20, 100000
 
 def clean(name=None, price=None, unit=None) -> tuple[dict, str | None]:
     """Validate the fields that were given. Returns (fields, error message or None)."""
+    import owner_ai
+    if owner_ai.arabic_field(name=name, unit=unit):
+        return {}, owner_ai.NO_ARABIC
     out = {}
     if name is not None:
         name = str(name).strip()

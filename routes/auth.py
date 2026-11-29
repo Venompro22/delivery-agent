@@ -7,6 +7,7 @@ from werkzeug.security import generate_password_hash
 import base64
 import filesync
 import hmac
+import owner_ai
 import os
 import pyotp
 import secrets
@@ -90,7 +91,8 @@ def signup():
                 done = True
             except ValueError as e:
                 error = str(e)
-    return render_template("signup.html", error=error, done=done, role=request.form.get("role", "driver"))
+    return render_template("signup.html", error=error, done=done, role=request.form.get("role", "driver"),
+                           error_field="name" if error == owner_ai.NO_ARABIC else None)
 
 
 @core.app.route("/account", methods=["GET", "POST"])

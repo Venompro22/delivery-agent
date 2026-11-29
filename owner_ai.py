@@ -13,6 +13,15 @@ CJK = re.compile(r"[一-鿿]")
 ARABIC = re.compile(r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+")
 
 
+NO_ARABIC = "Please use Chinese or English / 请使用中文或英文"
+
+
+def arabic_field(**values) -> str | None:
+    """The first saved field (by name) that contains Arabic script, or None. Saved text is refused
+    with NO_ARABIC so the database never holds it; text the AI only reads is not checked."""
+    return next((k for k, v in values.items() if isinstance(v, str) and ARABIC.search(v)), None)
+
+
 def scrub(value):
     """The same value with every Arabic-script character removed (strings inside dicts/lists too).
     Every web response and Telegram message goes through this, so typed Darija is never echoed."""

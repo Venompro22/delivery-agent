@@ -8,6 +8,7 @@ import secrets
 import sqlite3
 
 import db
+import owner_ai
 import time
 from typing import List, Optional
 
@@ -103,6 +104,8 @@ class UserStore:
             raise ValueError("phone must be an 11-digit China mobile number")
         if not 1 <= len(name) <= 40:
             raise ValueError("name must be 1-40 characters")
+        if owner_ai.arabic_field(name=name):
+            raise ValueError(owner_ai.NO_ARABIC)
         if role not in ("driver", "customer"):
             raise ValueError("unknown account type")
         status = "approved" if role == "customer" else "pending"   # customers need no approval

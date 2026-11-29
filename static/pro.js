@@ -49,3 +49,19 @@ document.addEventListener('click', (e) => {
 document.addEventListener('click', (e) => {
   document.querySelectorAll('details.menu[open]').forEach(m => { if (!m.contains(e.target)) m.removeAttribute('open'); });
 });
+
+// ⚠️ A server error that belongs to one input ({"field": ...}): shown right under it, gone when edited
+window.fieldError = (input, msg) => {
+  if (!input) return false;
+  let tip = input.nextElementSibling;
+  if (!tip || !tip.classList.contains('field-err')) {
+    tip = document.createElement('div');
+    tip.className = 'field-err';
+    input.after(tip);
+    input.addEventListener('input', () => { tip.remove(); input.classList.remove('invalid'); }, {once: true});
+  }
+  tip.textContent = msg;
+  input.classList.add('invalid');
+  input.focus();
+  return true;
+};

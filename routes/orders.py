@@ -12,6 +12,7 @@ from products import clean as clean_product
 from settings import clean as clean_settings, delivery_fee_for
 from users import find_nearest_driver
 import json
+import owner_ai
 import os
 import re
 import requests
@@ -158,6 +159,9 @@ def add_order():
     lng_raw = str(body.get("lng", "")).strip()
     if not name or not lat_raw or not lng_raw:
         return core.bad_request("name, lat and lng are required")
+    refused = core.arabic_refused(name=name, note=str(body.get("note", "")))
+    if refused:
+        return refused
 
     # 2) lat/lng must be real numbers in a valid range.
     try:
@@ -354,6 +358,9 @@ def edit_order(order_id):
   note = str(body.get("note", order.note)).strip()
   if not name:
     return core.bad_request("name is required")
+  refused = core.arabic_refused(name=name, note=note)
+  if refused:
+    return refused
   if phone and not re.fullmatch(r"[0-9+\-\s()]{6,20}", phone):
     return core.bad_request("phone looks invalid")
   if len(note) > 200:
@@ -413,7 +420,7 @@ def add_product():
     body = request.get_json(silent=True) or {}
     fields, error = clean_product(body.get("name", ""), body.get("price", ""), body.get("unit", ""))
     if error:
-        return core.bad_request(error)
+        return core.bad_request(error, owner_ai.arabic_field(name=body.get("name"), unit=body.get("unit")))
     product = core.product_store().create(fields["name"], fields["price"], fields["unit"])
     return jsonify({"ok": True, "product": product})
 
@@ -426,7 +433,7 @@ def edit_product(product_id):
     body = request.get_json(silent=True) or {}
     fields, error = clean_product(body.get("name"), body.get("price"), body.get("unit"))
     if error:
-        return core.bad_request(error)
+        return core.bad_request(error, owner_ai.arabic_field(name=body.get("name"), unit=body.get("unit")))
     if "active" in body:
         fields["active"] = bool(body["active"])
     return jsonify({"ok": True, "product": core.product_store().update(product_id, **fields)})

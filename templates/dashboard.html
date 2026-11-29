@@ -710,7 +710,10 @@
         body: JSON.stringify(body),
       });
       const data = await res.json();
-      if (!res.ok) { showError(data.error || 'Could not add order.'); return; }
+      if (!res.ok) {
+        if (!(data.field && fieldError(document.getElementById(data.field), data.error))) showError(data.error || 'Could not add order.');
+        return;
+      }
 
       ['name','phone','note','lat','lng','promise','price','pick-search'].forEach(id => document.getElementById(id).value = '');
       pick.qty = {};

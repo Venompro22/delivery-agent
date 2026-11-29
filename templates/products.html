@@ -107,7 +107,10 @@
         method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
       });
       const data = await res.json();
-      if (!res.ok) { err.textContent = data.error || 'Could not add'; return; }
+      if (!res.ok) {
+        if (!(data.field && fieldError(document.getElementById('p-' + data.field), data.error))) err.textContent = data.error || 'Could not add';
+        return;
+      }
       ['p-name', 'p-price', 'p-unit'].forEach(id => document.getElementById(id).value = '');
       document.getElementById('p-name').focus();
       load();

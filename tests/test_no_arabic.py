@@ -6,6 +6,7 @@ import re
 import time
 
 import alerts
+import db
 import fileapp
 import gps_agent
 import owner_ai
@@ -93,7 +94,11 @@ def test_gps_agent_replies_and_telegram(client, monkeypatch):
     monkeypatch.setenv("TELEGRAM_TOKEN", "t")
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "4242")
     monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "s")
-    uid = driver("أحمد Ahmed")                                              # a name typed in Arabic script
+    uid = driver("Ahmed")
+    con = db.connect(fileapp.users.path)                                    # a name saved before input checks
+    con.execute("UPDATE users SET name = ? WHERE id = ?", ("أحمد Ahmed", uid))
+    con.commit()
+    con.close()
     at(uid, *BASE, time.time() - 20)
     for q in ("فين أحمد Ahmed؟", "where is Ahmed?", "شكون سايق بزاف اليوم؟"):
         reply = gps_agent.answer(q)
