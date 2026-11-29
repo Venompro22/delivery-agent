@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 
 import db
 from typing import List, Optional
@@ -13,7 +14,7 @@ from models import Order
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLUMNS = ["id", "customer_name", "lat", "lng", "phone", "note", "service_minutes",
            "promised_by", "status", "created_at", "delivered_at", "driver_id", "rating", "proof",
-           "price", "pay_method", "paid_at", "items", "trail", "route_rank"]
+           "price", "pay_method", "paid_at", "items", "trail", "route_rank", "assigned_at"]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS orders (
@@ -36,14 +37,17 @@ CREATE TABLE IF NOT EXISTS orders (
     paid_at         REAL,
     items           TEXT DEFAULT '',
     trail           TEXT DEFAULT '',
-    route_rank      INTEGER
+    route_rank      INTEGER,
+    assigned_at     REAL
 )
 """
 # Columns added after the first release, oldest first (databases made before each feature).
 MIGRATIONS = (("driver_id", "TEXT"), ("rating", "INTEGER"), ("proof", "TEXT"),            # drivers, ratings, proofs
               ("price", "REAL"), ("pay_method", "TEXT DEFAULT ''"), ("paid_at", "REAL"),  # payments
               ("items", "TEXT DEFAULT ''"), ("trail", "TEXT DEFAULT ''"),               # ordering, trails
-              ("route_rank", "INTEGER"))                                                 # confirmed reroutes
+              ("route_rank", "INTEGER"),                                                 # confirmed reroutes
+              ("assigned_at", "REAL"))                                                   # "new" badge on reassign
+DRIVER = COLUMNS.index("driver_id")
 
 
 class OrderStore:
@@ -106,6 +110,11 @@ class OrderStore:
     def save(self) -> int:
         """Write only what changed since the last save: new, edited and removed orders.
         One atomic transaction, never half-written. Returns how many rows it touched."""
+        now = time.time()
+        for o in self.orders:                           # every assign / reassign / pool pick routes through here
+            old = self._saved.get(o.id)
+            if old is not None and old[DRIVER] != o.driver_id:
+                o.assigned_at = now
         current = {o.id: self._row(o) for o in self.orders}
         gone = [oid for oid in self._saved if oid not in current]
         changed = [row for oid, row in current.items() if self._saved.get(oid) != row]

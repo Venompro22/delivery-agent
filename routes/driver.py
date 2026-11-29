@@ -153,7 +153,31 @@ def gps_agent_events():
     """The dashboard's "GPS agent" card: the last 10 events. Real owner only (never demo visitors)."""
     if core.current_role() != "owner":
         return jsonify({"ok": False, "error": "owner only"}), 403
-    return jsonify({"ok": True, "events": gps_agent.event_store().recent(10)})
+    events = gps_agent.event_store().recent(10)
+    states = core.pending_actions().states(e["data"]["token"] for e in events if e["data"].get("token"))
+    for e in events:
+        data = e.pop("data")                          # never sent as is: only the card's own fields
+        if data.get("token") in states:
+            e["suggestion"] = {"token": data["token"], "state": states[data["token"]], **suggestion_summary(e, data)}
+    return jsonify({"ok": True, "events": events})
+
+
+def suggestion_summary(e: dict, data: dict) -> dict:
+    """Short card text: who, what moves / the new stop order (customer names), minutes saved."""
+    def name(oid):
+        o = core.store.get(oid)
+        return o.customer_name if o else oid
+
+    def driver(uid):
+        return (core.users.get(uid) or {}).get("name", "?")
+    saved = data.get("saved_min", 0)
+    if e["kind"] == "reroute":
+        path = " → ".join(name(i) for i in data.get("sequence", []))
+        return {"summary_en": f"{driver(e['driver_id'])}: new stop order {path} · {saved} min saved",
+                "summary_zh": f"{driver(e['driver_id'])}：新送货顺序 {path} · 节省 {saved} 分钟"}
+    who, to = name(data.get("order_id")), driver(data.get("to_driver"))
+    return {"summary_en": f"{who}: {driver(e['driver_id'])} → {to} · {saved} min saved",
+            "summary_zh": f"{who}：{driver(e['driver_id'])} → {to} · 节省 {saved} 分钟"}
 
 
 @core.app.route("/api/driver/mark-seen", methods=["POST"])

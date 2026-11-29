@@ -1399,9 +1399,29 @@ const INTENT_NAMES = {new_order: 'New order', cancel: 'Cancel', question: 'Quest
         const zh = document.documentElement.lang === 'zh';
         box.innerHTML = d.events.length ? d.events.map(e =>
           `<div class="gps-ev ${esc(e.severity)}"><span class="gps-at">${esc(new Date(e.at * 1000)
-            .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}))}</span>${esc(zh ? e.message_zh : e.message_en)}</div>`
+            .toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}))}</span>${esc(zh ? e.message_zh : e.message_en)}` +
+          (e.suggestion ? gpsSuggestion(e.suggestion, zh) : '') + '</div>'
         ).join('') : esc(zh ? '还没有 GPS 事件' : 'No GPS events yet');
       } catch (e) { /* offline: keep the last list */ }
+    }
+    // A reroute / reassign suggestion: its summary, then Confirm / Cancel while it is open, else its answer
+    const GPS_DONE = {confirmed: '✅ Confirmed by you', cancelled: '✖ Cancelled', expired: '⌛ Expired',
+                      failed: '⚠️ Not done: the situation changed'};
+    function gpsSuggestion(s, zh) {
+      const head = `<div class="gps-sug">${esc(zh ? s.summary_zh : s.summary_en)}</div>`;
+      if (s.state !== 'pending') return head + `<div class="gps-done">${esc(GPS_DONE[s.state] || s.state)}</div>`;
+      const t = esc(s.token);
+      return head + `<div class="gps-btns"><button type="button" onclick="answerGps('confirm', '${t}')">Confirm</button>` +
+        `<button type="button" onclick="answerGps('cancel', '${t}')">Cancel</button></div>`;
+    }
+    async function answerGps(kind, token) {
+      const res = await api(`/api/agent/${kind}`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token}),
+      });
+      const d = await res.json();
+      if (!res.ok) showError(d.error || 'Action failed'); else showToast(d.reply);
+      await loadGpsEvents();                          // the card shows the answer, buttons gone
+      if (kind === 'confirm') await refresh();        // the new stop order / driver on the map
     }
     loadGpsEvents();
     setInterval(() => { if (!document.hidden) loadGpsEvents(); }, 30000);

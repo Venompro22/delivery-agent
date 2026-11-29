@@ -85,13 +85,12 @@ def telegram_webhook():
             return jsonify({"ok": True})                   # someone else's chat: ignored
         alerts.telegram_api("answerCallbackQuery", {"callback_query_id": cb.get("id")})
         choice, _, token = str(cb.get("data", "")).partition(":")
-        if choice == "ok":
-            ok, message = core.confirm_owner_action(token, "telegram")
+        msg_id = (cb.get("message") or {}).get("message_id")
+        if choice in ("ok", "no"):
+            ok, message = (core.confirm_owner_action(token, "telegram", msg_id) if choice == "ok"
+                           else core.cancel_owner_action(token, msg_id))
             send(message if ok else "⚠️ " + message)
-        elif choice == "no":
-            a = core.pending_actions().take(token)
-            send(owner_ai.DROPPED.get((a or {}).get("lang"), owner_ai.DROPPED["en"]))   # old "darija" tokens → English
-        return jsonify({"ok": True})
+        return jsonify({"ok": True})                       # "done:" = the closed button: nothing to do
 
     # 💬 A text message: question → answer, command → preview with buttons, else help
     msg = update.get("message")

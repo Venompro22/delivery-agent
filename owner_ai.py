@@ -271,8 +271,11 @@ def describe(action: dict, **names) -> str:
 
 class PendingActions:
     """Previewed actions waiting for Confirm, in the database so they survive restarts and
-    work for Telegram (no browser session). A token works once and expires."""
+    work for Telegram (no browser session). A token is answered once (Confirm or Cancel, from
+    any place) and expires after TTL; the answer is kept a day so the dashboard can show it."""
     TTL = 15 * 60
+    KEEP = 24 * 3600
+    STATES = ("pending", "confirmed", "cancelled", "failed")
 
     def __init__(self, path: str):
         import db
@@ -280,10 +283,25 @@ class PendingActions:
         con = db.connect(path)
         try:
             con.execute("CREATE TABLE IF NOT EXISTS ai_pending (token TEXT PRIMARY KEY, "
-                        "action TEXT NOT NULL, created REAL NOT NULL)")
+                        "action TEXT NOT NULL, created REAL NOT NULL, "
+                        "status TEXT NOT NULL DEFAULT 'pending', msg_id INTEGER)")
+            cols = {r[1] for r in con.execute("PRAGMA table_info(ai_pending)")}
+            for col, decl in (("status", "TEXT NOT NULL DEFAULT 'pending'"), ("msg_id", "INTEGER")):
+                if col not in cols:
+                    db.add_column(con, "ai_pending", col, decl)
             con.commit()
         finally:
             con.close()
+
+    def _do(self, sql: str, params: tuple):
+        con = self.db.connect(self.path)
+        try:
+            cur = con.execute(sql, params)
+            rows = cur.fetchall() if sql.lstrip().upper().startswith("SELECT") else cur.rowcount
+            con.commit()
+        finally:
+            con.close()
+        return rows
 
     def put(self, action: dict) -> str:
         import json
@@ -292,7 +310,7 @@ class PendingActions:
         token = secrets.token_urlsafe(16)
         con = self.db.connect(self.path)
         try:
-            con.execute("DELETE FROM ai_pending WHERE created < ?", (time.time() - self.TTL,))
+            con.execute("DELETE FROM ai_pending WHERE created < ?", (time.time() - self.KEEP,))
             con.execute("INSERT INTO ai_pending (token, action, created) VALUES (?, ?, ?)",
                         (token, json.dumps(action, ensure_ascii=False), time.time()))
             con.commit()
@@ -300,20 +318,44 @@ class PendingActions:
             con.close()
         return token
 
-    def take(self, token: str) -> dict | None:
-        """The action for this token, removed so it can never run twice (None if unknown/expired)."""
+    def answer(self, token: str, status: str) -> tuple[dict | None, str]:
+        """Answer a pending token once: (action, "") for the one caller that wins, else
+        (None, why) with why = the earlier answer, "expired" or "unknown". One atomic UPDATE,
+        so a dashboard click and a Telegram press at the same moment can't both win."""
         import json
         import time
-        con = self.db.connect(self.path)
-        try:
-            row = con.execute("SELECT action, created FROM ai_pending WHERE token = ?", (str(token),)).fetchone()
-            gone = con.execute("DELETE FROM ai_pending WHERE token = ?", (str(token),)).rowcount
-            con.commit()
-        finally:
-            con.close()
-        if not row or not gone or row[1] < time.time() - self.TTL:
-            return None
-        return json.loads(row[0])
+        assert status in self.STATES[1:]
+        won = self._do("UPDATE ai_pending SET status = ? WHERE token = ? AND status = 'pending' AND created >= ?",
+                       (status, str(token), time.time() - self.TTL))
+        rows = self._do("SELECT action, status FROM ai_pending WHERE token = ?", (str(token),))
+        if won == 1 and rows:
+            return json.loads(rows[0][0]), ""
+        if not rows:
+            return None, "unknown"
+        return None, rows[0][1] if rows[0][1] != "pending" else "expired"
+
+    def mark(self, token: str, status: str) -> None:
+        """Change the recorded answer (a Confirm whose re-check failed becomes "failed")."""
+        self._do("UPDATE ai_pending SET status = ? WHERE token = ?", (status, str(token)))
+
+    def states(self, tokens) -> dict:
+        """token -> pending / confirmed / cancelled / failed / expired (unknown tokens are left out)."""
+        import time
+        tokens = [str(t) for t in tokens]
+        if not tokens:
+            return {}
+        marks = ", ".join("?" * len(tokens))
+        rows = self._do(f"SELECT token, status, created FROM ai_pending WHERE token IN ({marks})", tuple(tokens))
+        cut = time.time() - self.TTL
+        return {t: ("expired" if st == "pending" and c < cut else st) for t, st, c in rows}
+
+    def set_msg(self, token: str, msg_id: int) -> None:
+        """The Telegram message that carries this token's buttons (to close them after an answer)."""
+        self._do("UPDATE ai_pending SET msg_id = ? WHERE token = ?", (int(msg_id), str(token)))
+
+    def msg_id(self, token: str) -> int | None:
+        rows = self._do("SELECT msg_id FROM ai_pending WHERE token = ?", (str(token),))
+        return rows[0][0] if rows else None
 
 
 HELP = {
@@ -328,3 +370,9 @@ HELP = {
 }
 BUTTONS = {"zh": ("确认", "取消"), "en": ("Confirm", "Cancel")}
 DROPPED = {"zh": "已取消，什么都没改。", "en": "Cancelled, nothing changed."}
+# The answer a token already has, shown in Telegram (button) and in the dashboard card (i18n.js has the zh)
+ANSWERED = {"confirmed": "✅ Confirmed by you / 已由你确认", "cancelled": "✖ Cancelled / 已取消",
+            "failed": "⚠️ Not done: the situation changed / 未执行：情况已变化", "expired": "⌛ Expired / 已过期"}
+ALREADY = {"confirmed": "already handled: confirmed", "cancelled": "already handled: cancelled",
+           "failed": "already handled: it could not be done", "expired": "this suggestion expired (15 min)",
+           "unknown": "this preview expired or was already used"}

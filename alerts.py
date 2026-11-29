@@ -55,16 +55,19 @@ def telegram_call(method: str, payload: dict, timeout: float = 5):
         return None
 
 
-def telegram_api(method: str, payload: dict) -> bool:
-    """Call one Bot API method. Never raises; True only when Telegram answered ok."""
+def telegram_api(method: str, payload: dict):
+    """Call one Bot API method. Never raises. Falsy unless Telegram answered ok; when ok, its
+    "result" (a sent message: {"message_id": ...}) or True."""
     reply = telegram_call(method, payload)
-    return bool(reply and reply.get("ok"))
+    if not (reply and reply.get("ok")):
+        return False
+    return reply.get("result") or True
 
 
-def _telegram(text: str, buttons: list | None = None) -> bool:
+def _telegram(text: str, buttons: list | None = None):
     """Best-effort push to the owner. Silently skipped if unset or unreachable (blocked, offline).
     buttons: one row of inline buttons [{"text", "callback_data"}] (GPS agent suggestions).
-    True only when Telegram answered ok (the daily report retries otherwise)."""
+    Truthy only when Telegram answered ok (the daily report retries otherwise): the sent message."""
     chat_id = os.environ.get("TELEGRAM_CHAT_ID")
     if not chat_id:
         return False

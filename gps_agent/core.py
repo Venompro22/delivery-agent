@@ -267,12 +267,12 @@ class EventStore:
     def recent(self, limit: int = 10) -> list:
         con = db.connect(self.path)
         try:
-            rows = con.execute("SELECT at, driver_id, kind, severity, message_en, message_zh FROM gps_events "
+            rows = con.execute("SELECT at, driver_id, kind, severity, message_en, message_zh, data FROM gps_events "
                                "ORDER BY at DESC, id DESC LIMIT ?", (limit,)).fetchall()
         finally:
             con.close()
         keys = ("at", "driver_id", "kind", "severity", "message_en", "message_zh")
-        return [dict(zip(keys, r, strict=False)) for r in rows]
+        return [{**dict(zip(keys, r, strict=False)), "data": json.loads(r[6] or "{}")} for r in rows]
 
 
 _events = None
@@ -312,6 +312,7 @@ def tick(now: float | None = None) -> list:
             if e.action:                     # a suggestion: the owner-AI preview/confirm flow runs it
                 import fileapp as app
                 e.token = app.pending_actions().put({**e.action, "summary": e.message_en})
+                e.data = {**e.data, "token": e.token}     # the dashboard card finds the answer by it
             store.last[(e.driver_id, e.dkey)] = e.at      # de-dup within this tick too
             new.append(e)
             if e.severity in TELEGRAM_SEVERITIES:
@@ -334,6 +335,9 @@ def run_tick(send, now: float | None = None) -> None:
             ok = all([send(PHONE_RE.sub("", part)[:TELEGRAM_MAX]) for part in (e.message_en, e.message_zh)])
         elif b:
             ok = send(text, b)
+            if isinstance(ok, dict) and ok.get("message_id"):   # closed later, when answered anywhere
+                import fileapp as app
+                app.pending_actions().set_msg(e.token, ok["message_id"])
         else:
             ok = send(text)
         if e.on_sent:

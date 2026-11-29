@@ -100,7 +100,7 @@ def api_route():
         seen = core.users.get_seen_at(uid)
         new_count = sum(1 for o in mine
                         if o.driver_id == uid
-                        and (o.created_at or 0) > seen
+                        and (o.assigned_at or o.created_at or 0) > seen
                         and o.status == OrderStatus.PENDING)
     data = {
         "driver": {"lat": me.lat, "lng": me.lng, "name": me.name},

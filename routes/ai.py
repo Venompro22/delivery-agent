@@ -208,25 +208,65 @@ def _check_reassign(order, a: dict) -> str | None:
     return None
 
 
-def confirm_owner_action(token: str, who: str) -> tuple[bool, str]:
-    """Confirm button (web or Telegram): run the stored action once, and log it."""
-    a = core.pending_actions().take(token)
+def close_telegram(token: str, state: str, msg_id=None) -> None:
+    """After an answer (from any place): the Telegram message's Confirm / Cancel buttons become one
+    button that says what happened. msg_id: the pressed message, else the one run_tick stored."""
+    import alerts
+    chat, msg_id = os.environ.get("TELEGRAM_CHAT_ID"), msg_id or core.pending_actions().msg_id(token)
+    if chat and msg_id:
+        alerts.telegram_api("editMessageReplyMarkup", {
+            "chat_id": chat, "message_id": msg_id,
+            "reply_markup": {"inline_keyboard": [[{"text": owner_ai.ANSWERED[state], "callback_data": "done:"}]]}})
+
+
+def confirm_owner_action(token: str, who: str, msg_id=None) -> tuple[bool, str]:
+    """Confirm button (web or Telegram): run the stored action once, and log it.
+    The token is answered first (atomic), so a second Confirm or a Cancel elsewhere changes nothing."""
+    a, why = core.pending_actions().answer(token, "confirmed")
     if not a:
-        return False, "this preview expired or was already used"
+        if why != "unknown":
+            close_telegram(token, why, msg_id)
+        return False, owner_ai.ALREADY[why]
     ok, message = core.run_owner_action(a)
     if ok:
         core.audit.add("ai_action", core.client_ip() if has_request_context() else "", who, a.get("summary", "")[:200])
+    else:
+        core.pending_actions().mark(token, "failed")      # answered, but the road changed: never retried
+    close_telegram(token, "confirmed" if ok else "failed", msg_id)
     return ok, message
+
+
+def cancel_owner_action(token: str, msg_id=None) -> tuple[bool, str]:
+    """Cancel button (web or Telegram): nothing changes, and the token can't be confirmed any more."""
+    a, why = core.pending_actions().answer(token, "cancelled")
+    if not a:
+        if why != "unknown":
+            close_telegram(token, why, msg_id)
+        return False, owner_ai.ALREADY[why]
+    close_telegram(token, "cancelled", msg_id)
+    return True, owner_ai.DROPPED.get(a.get("lang"), owner_ai.DROPPED["en"])   # old "darija" tokens → English
+
+
+def _answer_route(fn):
+    """Owner only; JSON body only (CSRF: SameSite=Lax cookie + a cross-site form can't send JSON)."""
+    if core.current_role() != "owner":
+        return jsonify({"ok": False, "error": "owner only"}), 403
+    if not request.is_json:
+        return core.bad_request("send JSON")
+    ok, message = fn(str((request.get_json(silent=True) or {}).get("token", "")))
+    return jsonify({"ok": True, "reply": message}) if ok else core.bad_request(message)
 
 
 @core.app.route("/api/agent/confirm", methods=["POST"])
 @core.owner_required
 def agent_confirm():
-    if core.current_role() != "owner":
-        return jsonify({"ok": False, "error": "owner only"}), 403
-    ok, message = core.confirm_owner_action((request.get_json(silent=True) or {}).get("token", ""), "owner")
-    return (jsonify({"ok": True, "reply": message}) if ok
-            else core.bad_request(message))
+    return _answer_route(lambda t: core.confirm_owner_action(t, "owner"))
+
+
+@core.app.route("/api/agent/cancel", methods=["POST"])
+@core.owner_required
+def agent_cancel():
+    return _answer_route(core.cancel_owner_action)
 
 
 @core.app.route("/api/feedback", methods=["POST"])

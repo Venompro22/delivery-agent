@@ -308,5 +308,9 @@ input:disabled { opacity: .5; }
 .gps-ev.warn { border-left-color: #f5a524; }
 .gps-ev.alert { border-left-color: #e5484d; }
 .gps-ev.info { border-left-color: #3b82f6; }
+.gps-sug { margin-top: 3px; font-weight: 600; }
+.gps-btns { display: flex; gap: 6px; margin-top: 4px; }
+.gps-btns button { width: auto; margin: 0; padding: 4px 12px; font-size: 12px; }
+.gps-done { margin-top: 3px; opacity: .75; }
 .gps-at { opacity: .65; margin-right: 6px; font-variant-numeric: tabular-nums; }
 .ai-map { display: inline-block; margin-top: 6px; font-size: 13px; }

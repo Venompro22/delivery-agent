@@ -123,6 +123,9 @@
     "Connected: @": "已连接：@", "Pending updates: ": "待处理消息：", "Last error: ": "最近错误：",
     "Could not connect.": "连接失败。",
     "GPS agent": "GPS 助手", "No GPS events yet": "还没有 GPS 事件",
+    "Confirmed by you": "已由你确认", "Cancelled": "已取消", "Expired": "已过期", "Confirm": "确认",
+    "Not done: the situation changed": "未执行：情况已变化", "already handled": "已处理过",
+    "this suggestion expired (15 min)": "该建议已过期（15 分钟）", "Cancelled, nothing changed.": "已取消，什么都没改。",
     "Search products": "搜索商品", "No matching products": "没有匹配的商品", "Total ¥": "合计 ¥",
   };
   const PAIRS = Object.entries(ZH).sort((a, b) => b[0].length - a[0].length);
