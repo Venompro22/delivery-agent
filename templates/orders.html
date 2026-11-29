@@ -91,8 +91,7 @@
 
     async function share(id, key) {
       const url = `${location.origin}/track/${id}?k=${key}`;
-      try { await navigator.clipboard.writeText(url); alert('Tracking link copied: ' + url); }
-      catch (e) { prompt('Copy this tracking link for the customer:', url); }
+      await ui.copy(url, {done: 'Tracking link copied', title: 'Tracking link for the customer'});
     }
 
     // Money: a pill with the price (green = paid, amber = still to collect)
@@ -115,22 +114,22 @@
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({method}),
       });
-      if (!res.ok) { alert((await res.json()).error || 'Could not save'); return; }
+      if (!res.ok) { ui.toast((await res.json()).error || 'Could not save', 'error'); return; }
       lastSignature = '';
       load();
     }
 
     async function confirmOrder(id) {
       const res = await fetch(`/api/orders/${id}/confirm`, {method: 'POST'});
-      if (!res.ok) { alert((await res.json()).error || 'Could not confirm'); return; }
+      if (!res.ok) { ui.toast((await res.json()).error || 'Could not confirm', 'error'); return; }
       lastSignature = '';
       load();
     }
 
     async function cancelOrder(id) {
-      if (!confirm('Cancel this order?')) return;
+      if (!await ui.confirm('Cancel this order?', {ok: 'Cancel order', cancel: 'Keep', danger: true})) return;
       const res = await fetch(`/api/orders/${id}/cancel`, {method: 'POST'});
-      if (!res.ok) { alert((await res.json()).error || 'Could not cancel'); return; }
+      if (!res.ok) { ui.toast((await res.json()).error || 'Could not cancel', 'error'); return; }
       lastSignature = '';
       load();
     }

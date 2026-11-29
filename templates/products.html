@@ -51,6 +51,24 @@
     <div id="list" style="margin-top:14px"></div>
   </div>
 
+  <!-- Edit product: all fields at once; server errors appear under their field -->
+  <dialog id="prod-dlg" class="edit-dlg" aria-labelledby="prod-title">
+    <form id="prod-form" method="dialog" novalidate>
+      <h2 id="prod-title">Edit product</h2>
+      <label for="pe-name">Product name</label>
+      <input id="pe-name" autocomplete="off" maxlength="40" required/>
+      <label for="pe-price">Price ¥</label>
+      <input id="pe-price" inputmode="decimal" autocomplete="off"/>
+      <label for="pe-unit">Unit (optional)</label>
+      <input id="pe-unit" autocomplete="off" maxlength="10"/>
+      <div id="pe-error" class="dlg-error" role="alert" hidden></div>
+      <div class="dlg-actions">
+        <button type="button" class="btn" id="pe-cancel">Cancel</button>
+        <button type="submit" class="btn primary" id="pe-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="/static/font-load.js?v={{ asset_v }}"></script>
   <script>
     let products = [];
@@ -68,7 +86,7 @@
       });
       if (res.status === 401) { location.href = '/login'; return null; }
       const data = await res.json();
-      if (!res.ok) { alert(data.error || 'Could not save'); return null; }
+      if (!res.ok) { ui.toast(data.error || 'Could not save', 'error'); return null; }
       return data;
     }
 
@@ -116,16 +134,58 @@
       load();
     }
 
-    async function editProduct(id) {
+    // ✏️ Edit dialog (same look as the orders page)
+    const prodDlg = document.getElementById('prod-dlg');
+    const prodForm = document.getElementById('prod-form');
+    const prodErr = document.getElementById('pe-error');
+    let editingProduct = null;
+
+    function editProduct(id) {
       const p = products.find(x => x.id === id);
-      const name = prompt('Product name:', p.name);
-      if (name === null) return;
-      const price = prompt('Price ¥:', p.price);
-      if (price === null) return;
-      const unit = prompt('Unit (optional):', p.unit || '');
-      if (unit === null) return;
-      if (await send(`/api/products/${id}`, 'PUT', {name, price, unit})) load();
+      if (!p) return;
+      editingProduct = id;
+      document.getElementById('pe-name').value = p.name || '';
+      document.getElementById('pe-price').value = p.price ?? '';
+      document.getElementById('pe-unit').value = p.unit || '';
+      prodForm.querySelectorAll('.field-err').forEach(el => el.remove());
+      prodForm.querySelectorAll('.invalid').forEach(el => el.classList.remove('invalid'));
+      prodErr.hidden = true;
+      prodDlg.showModal();
+      document.getElementById('pe-name').focus();
     }
+    document.getElementById('pe-cancel').addEventListener('click', () => prodDlg.close());
+    prodDlg.addEventListener('click', e => { if (e.target === prodDlg) prodDlg.close(); });
+
+    prodForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      const body = {
+        name: document.getElementById('pe-name').value.trim(),
+        price: document.getElementById('pe-price').value.trim(),
+        unit: document.getElementById('pe-unit').value.trim(),
+      };
+      const save = document.getElementById('pe-save');
+      save.disabled = true;
+      prodErr.hidden = true;
+      try {
+        const res = await fetch(`/api/products/${editingProduct}`, {
+          method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+        });
+        if (res.status === 401) { location.href = '/login'; return; }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const input = data.field && document.getElementById('pe-' + data.field);
+          if (!(input && fieldError(input, data.error))) { prodErr.textContent = data.error || 'Could not save'; prodErr.hidden = false; }
+          return;
+        }
+        prodDlg.close();
+        load();
+      } catch (err) {
+        prodErr.textContent = 'Network problem, try again';
+        prodErr.hidden = false;
+      } finally {
+        save.disabled = false;
+      }
+    });
 
     async function toggleProduct(id) {
       const p = products.find(x => x.id === id);

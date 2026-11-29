@@ -766,8 +766,7 @@ const INTENT_NAMES = {new_order: 'New order', cancel: 'Cancel', question: 'Quest
     function confColor(c) { return c >= 0.8 ? '#1f9d55' : c >= 0.6 ? '#f0a020' : '#e5484d'; }
 
     async function copyText(t) {
-      try { await navigator.clipboard.writeText(t); showToast('Copied — paste it in WeChat'); }
-      catch (e) { prompt('Copy this:', t); }
+      await ui.copy(t, {done: 'Copied — paste it in WeChat'});
     }
 
     function actionHtml(r) {
@@ -992,7 +991,7 @@ const INTENT_NAMES = {new_order: 'New order', cancel: 'Cancel', question: 'Quest
       handleMessage();
     }
     async function logoutAll() {
-      if (!confirm('Log out EVERYONE — you and all drivers?')) return;
+      if (!await ui.confirm('Log out EVERYONE — you and all drivers?', {ok: 'Log out all', danger: true})) return;
       await api('/api/logout-all', {method: 'POST'});
       location.href = '/login';
     }
@@ -1182,12 +1181,7 @@ const INTENT_NAMES = {new_order: 'New order', cancel: 'Cancel', question: 'Quest
 
     async function share(id, key) {
       const url = `${location.origin}/track/${id}?k=${key}`;
-      try {
-        await navigator.clipboard.writeText(url);
-        alert('Tracking link copied ' + url);
-      } catch (e) {
-        prompt('Copy this tracking link for the customer:', url);
-      }
+      await ui.copy(url, {done: 'Tracking link copied', title: 'Tracking link for the customer'});
     }
 
     function navUrl(s) {

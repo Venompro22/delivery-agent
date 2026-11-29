@@ -20,6 +20,6 @@
     if (!b) return;
     const msg = `您好${b.dataset.name}～好久没见啦，最近还需要送水吗？今天下单我们优先给您送～`;
     try { await navigator.clipboard.writeText(msg); b.textContent = 'Copied'; }
-    catch (err) { window.prompt('Copy this message:', msg); }
+    catch (err) { if (window.ui) ui.show('Copy this message', msg); else window.prompt('Copy this message:', msg); }
   };
 })();

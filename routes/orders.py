@@ -385,6 +385,14 @@ def edit_order(order_id):
   return jsonify({"ok": True})
 
 
+def _product_field(error, body):
+    """Which product input an error belongs to, so the page shows it under that field."""
+    arabic = owner_ai.arabic_field(name=body.get("name"), unit=body.get("unit"))
+    if arabic:
+        return arabic
+    return next((f for f in ("price", "unit", "name") if f in (error or "").lower()), None)
+
+
 @core.app.route("/api/settings/shop")
 @core.owner_required
 def get_shop_settings():
@@ -420,7 +428,7 @@ def add_product():
     body = request.get_json(silent=True) or {}
     fields, error = clean_product(body.get("name", ""), body.get("price", ""), body.get("unit", ""))
     if error:
-        return core.bad_request(error, owner_ai.arabic_field(name=body.get("name"), unit=body.get("unit")))
+        return core.bad_request(error, _product_field(error, body))
     product = core.product_store().create(fields["name"], fields["price"], fields["unit"])
     return jsonify({"ok": True, "product": product})
 
@@ -433,7 +441,7 @@ def edit_product(product_id):
     body = request.get_json(silent=True) or {}
     fields, error = clean_product(body.get("name"), body.get("price"), body.get("unit"))
     if error:
-        return core.bad_request(error, owner_ai.arabic_field(name=body.get("name"), unit=body.get("unit")))
+        return core.bad_request(error, _product_field(error, body))
     if "active" in body:
         fields["active"] = bool(body["active"])
     return jsonify({"ok": True, "product": core.product_store().update(product_id, **fields)})

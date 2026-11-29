@@ -47,7 +47,7 @@
     function button(text, cls, id, status) {
       const b = el('button', cls, text);
       b.onclick = async () => {
-        if (status === 'blocked' && !confirm('Block this driver? They are logged out right now.')) return;
+        if (status === 'blocked' && !await ui.confirm('Block this driver? They are logged out right now.', {ok: 'Block', danger: true})) return;
         await fetch('/api/drivers/' + encodeURIComponent(id) + '/status', {
           method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({status})});
         load();
@@ -78,7 +78,7 @@
       }
     }
     async function logoutAll() {
-      if (!confirm('Log out everyone, including you?')) return;
+      if (!await ui.confirm('Log out everyone, including you?', {ok: 'Log out all', danger: true})) return;
       await fetch('/api/logout-all', {method: 'POST'});
       location.href = '/login';
     }
@@ -95,12 +95,12 @@
     function resetButton(d) {
       const b = el('button', '', 'Reset password');
       b.onclick = async () => {
-        if (!confirm('Give ' + d.name + ' a new temporary password?')) return;
+        if (!await ui.confirm('Give ' + d.name + ' a new temporary password?', {ok: 'Reset'})) return;
         const res = await fetch('/api/drivers/' + encodeURIComponent(d.id) + '/reset-password',
                                 {method: 'POST'});
         const data = await res.json();
-        if (data.ok) prompt('Send this to ' + d.name + ' on WeChat. They must change it after logging in:',
-                            data.password);
+        if (data.ok) await ui.show('Temporary password', data.password, {
+          note: 'Send this to ' + d.name + ' on WeChat. They must change it after logging in.'});
         loadLog();
       };
       return b;
