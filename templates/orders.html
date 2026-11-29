@@ -45,6 +45,26 @@
     <div id="list"></div>
   </div>
 
+  <!-- Edit order: every field at once; server errors appear under the field they belong to -->
+  <dialog id="edit-dlg" class="edit-dlg" aria-labelledby="edit-title">
+    <form id="edit-form" method="dialog" novalidate>
+      <h2 id="edit-title">Edit order</h2>
+      <label for="ed-name">Customer name</label>
+      <input id="ed-name" autocomplete="off" maxlength="40" required/>
+      <label for="ed-phone">Phone (optional)</label>
+      <input id="ed-phone" inputmode="tel" autocomplete="off" maxlength="20"/>
+      <label for="ed-note">Address / notes</label>
+      <textarea id="ed-note" rows="3" maxlength="200"></textarea>
+      <label for="ed-price">Price ¥ (optional)</label>
+      <input id="ed-price" inputmode="decimal" autocomplete="off"/>
+      <div id="ed-error" class="field-err" role="alert" hidden></div>
+      <div class="dlg-actions">
+        <button type="button" class="btn" id="ed-cancel">Cancel</button>
+        <button type="submit" class="btn primary" id="ed-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="/static/font-load.js?v={{ asset_v }}"></script>
   <script>
     let orders = [];
@@ -115,25 +135,65 @@
       load();
     }
 
-    async function editOrder(id) {
+    // ✏️ Edit dialog: all fields together; Esc or Cancel closes without saving
+    const dlg = document.getElementById('edit-dlg');
+    const edForm = document.getElementById('edit-form');
+    const edError = document.getElementById('ed-error');
+    let editingId = null;
+
+    function editOrder(id) {
       const o = orders.find(x => x.id === id);
-      const name = prompt('Customer name:', o.name);
-      if (name === null) return;
-      const phone = prompt('Phone:', o.phone || '');
-      if (phone === null) return;
-      const note = prompt('Address / notes:', o.note || '');
-      if (note === null) return;
-      const price = prompt('Price ¥ (empty = none):', o.price ?? '');
-      if (price === null) return;
-      const res = await fetch(`/api/orders/${id}`, {
-        method: 'PUT',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({name, phone, note, price}),
-      });
-      if (!res.ok) { alert((await res.json()).error || 'Could not save'); return; }
-      lastSignature = '';
-      load();
+      if (!o) return;
+      editingId = id;
+      document.getElementById('ed-name').value = o.name || '';
+      document.getElementById('ed-phone').value = o.phone || '';
+      document.getElementById('ed-note').value = o.note || '';
+      document.getElementById('ed-price').value = o.price ?? '';
+      edForm.querySelectorAll('.field-err:not(#ed-error)').forEach(el => el.remove());
+      edForm.querySelectorAll('.invalid').forEach(el => el.classList.remove('invalid'));
+      edError.hidden = true;
+      dlg.showModal();
+      document.getElementById('ed-name').focus();
     }
+
+    document.getElementById('ed-cancel').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });   // tap outside closes
+
+    edForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      const save = document.getElementById('ed-save');
+      const body = {
+        name: document.getElementById('ed-name').value.trim(),
+        phone: document.getElementById('ed-phone').value.trim(),
+        note: document.getElementById('ed-note').value.trim(),
+        price: document.getElementById('ed-price').value.trim(),
+      };
+      if (!body.name) { fieldError(document.getElementById('ed-name'), 'Customer name is required'); return; }
+      save.disabled = true;
+      edError.hidden = true;
+      try {
+        const res = await fetch(`/api/orders/${editingId}`, {
+          method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const input = data.field && document.getElementById('ed-' + data.field);
+          if (!(input && fieldError(input, data.error))) {
+            edError.textContent = data.error || 'Could not save';
+            edError.hidden = false;
+          }
+          return;
+        }
+        dlg.close();
+        lastSignature = '';
+        load();
+      } catch (err) {
+        edError.textContent = 'Network problem, try again';
+        edError.hidden = false;
+      } finally {
+        save.disabled = false;
+      }
+    });
 
     function render() {
       const q = document.getElementById('q').value.trim().toLowerCase();

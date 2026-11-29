@@ -44,6 +44,8 @@
     "All orders": "全部订单", "Dashboard": "调度台", "Total": "总数", "Pending": "待配送",
     "Today:": "今天：", "Today": "今天", "All": "全部", "avg": "平均", "min per order": "分钟/单",
     "Search by name, phone or note…": "按姓名、电话或备注搜索…", "Edit": "编辑",
+    "Edit order": "编辑订单", "Address / notes": "地址 / 备注", "Could not save": "保存失败",
+    "Customer name is required": "请填写客户姓名", "Network problem, try again": "网络有问题，请重试",
     "No orders here.": "暂无订单。", "pending": "待配送", "cancelled": "已取消",
     "Delivered!": "已送达！", "Delivered": "已送达", "delivered": "已送达",
     "Cancel": "取消", "Right": "对", "Fix": "纠正", "Done": "完成", "Call": "电话", "km": "公里", "Km": "公里",

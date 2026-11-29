@@ -357,23 +357,23 @@ def edit_order(order_id):
   phone = str(body.get("phone", order.phone)).strip()
   note = str(body.get("note", order.note)).strip()
   if not name:
-    return core.bad_request("name is required")
+    return core.bad_request("name is required", "name")
   refused = core.arabic_refused(name=name, note=note)
   if refused:
     return refused
   if phone and not re.fullmatch(r"[0-9+\-\s()]{6,20}", phone):
-    return core.bad_request("phone looks invalid")
+    return core.bad_request("phone looks invalid", "phone")
   if len(note) > 200:
-    return core.bad_request("note is too long (max 200 characters)")
+    return core.bad_request("note is too long (max 200 characters)", "note")
   if "price" in body:                         # empty value clears the price
     raw = str(body.get("price") or "").strip()
     if raw:
       try:
         new_price = round(float(raw), 2)
       except ValueError:
-        return core.bad_request("price must be a number")
+        return core.bad_request("price must be a number", "price")
       if not (0 <= new_price <= 100000):
-        return core.bad_request("price is out of range")
+        return core.bad_request("price is out of range", "price")
       order.price = new_price
     else:
       order.price = None
