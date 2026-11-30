@@ -394,6 +394,29 @@ class PendingActions:
         return rows[0][0] if rows else None
 
 
+ERRORS = {
+    "product not found": {"en": "I can't find that product. Your products: {names}",
+                          "zh": "找不到这个商品。你的商品有：{names}"},
+    "no amount": {"en": "How many? Add a number, e.g. \"restock {example} 20\".",
+                  "zh": "数量是多少？加个数字，例如“{example} 补货 20”。"},
+    "order not found": {"en": "I can't find that order. Use the customer's name or phone.",
+                        "zh": "找不到这个订单。请用客户姓名或电话。"},
+    "driver not found": {"en": "I can't find that driver.", "zh": "找不到这个司机。"},
+    "need a name and a price": {"en": "Give a name and a price, e.g. \"add product Water 2 yuan bottle\".",
+                                "zh": "请给商品名称和价格，例如“添加产品 矿泉水 2元/瓶”。"},
+}
+
+
+def explain_error(error: str, lang: str, product_names=()) -> str:
+    """A clear reply for a command that was understood but is missing something."""
+    names = "、".join(product_names) if lang == "zh" else ", ".join(product_names)
+    t = ERRORS.get(error, {}).get(lang)
+    if not t:
+        return "⚠️ " + error
+    return "⚠️ " + t.format(names=names or ("（还没有商品）" if lang == "zh" else "(none yet)"),
+                            example=(product_names[0] if product_names else ("水" if lang == "zh" else "water")))
+
+
 HELP = {
     "zh": "可以问我：今天收入多少？本周收入？几单迟到？最好的司机？什么卖得最好？\n"
           "或者下指令：李明 已付款 微信 · 取消 王芳 · 把李明分配给Ahmed · 王芳 价格 30 · "

@@ -110,7 +110,8 @@ def telegram_webhook():
         return jsonify({"ok": True})
     preview = core.owner_preview(text)
     if preview and preview.get("error"):
-        send(f"⚠️ {preview['error']}\n\n{owner_ai.HELP[lang]}")
+        names = [p["name"] for p in core.product_store().all(include_hidden=True)]
+        send(owner_ai.explain_error(preview["error"], preview.get("lang", lang), names))
     elif preview:
         yes, no = owner_ai.BUTTONS[preview["lang"]]
         send(f"{preview['summary']}\n{preview['hint']}",

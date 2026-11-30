@@ -277,3 +277,13 @@ def test_stock_columns_migrate_twice_safely(tmp_path):
     s = ProductStore(path)                                                         # a second start
     p = s.get("p1")
     assert (p["stock"], p["low_at"], p["alert_level"]) == (None, 5, 0)
+
+
+def test_restock_unknown_product_says_so_and_lists_products(client):
+    from conftest import login
+    login(client, "owner-pass")
+    client.post("/api/products", json={"name": "桶装水", "price": "18", "stock": "5"})
+    r = client.post("/api/agent", json={"text": "可乐 补货 20"}).get_json()
+    assert r["topic"] == "command_error" and "找不到这个商品" in r["reply"] and "桶装水" in r["reply"]
+    r = client.post("/api/agent", json={"text": "restock 桶装水"}).get_json()
+    assert r["topic"] == "command_error" and "数量是多少" in r["reply"]

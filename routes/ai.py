@@ -53,6 +53,11 @@ def agent_message():
     # Deliver/cancel found by phone is a pasted WeChat message: the intent card below handles it.
     if core.current_role() == "owner":
         preview = core.owner_preview(text)
+        if preview and preview.get("error") and preview["kind"] in ("restock", "fee", "add_product"):
+            names = [p["name"] for p in core.product_store().all(include_hidden=True)]
+            lang = preview.get("lang") or owner_ai.reply_lang(text)
+            return jsonify({"action": "answer", "topic": "command_error", "lang": lang,
+                            "reply": owner_ai.explain_error(preview["error"], lang, names)})
         if preview and not (preview.get("error") or
                             (preview["kind"] in ("deliver", "cancel") and preview["by"] == "phone")):
             return jsonify(preview)
