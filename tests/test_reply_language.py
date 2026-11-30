@@ -23,7 +23,7 @@ def ask(client, text):
 
 def test_reply_lang_rule():
     assert owner_ai.reply_lang("今天收入多少?") == "zh"
-    assert owner_ai.reply_lang("lghi talab dyal 王芳") == "zh"
+    assert owner_ai.reply_lang("lghi talab dyal 王芳") == "en"   # Darija around a Chinese name: English
     for text in ("revenue today?", "شحال دخلنا", "ch7al dkhlna lyoum", ""):
         assert owner_ai.reply_lang(text) == "en", text
 
@@ -88,3 +88,20 @@ def test_customer_ai_order_reply_language(client):
                                                                      ensure_ascii=False))
     page = client.get("/me").get_data(as_text=True)
     assert "TEXTS[d.lang]" in page
+
+
+def test_english_question_around_a_chinese_name_is_english():
+    import owner_ai
+    cases = {
+        "how much 水 is left?": "en",
+        "who is closest to 李娜?": "en",
+        "mark 李明 paid wechat": "en",
+        "还剩多少水？": "zh",
+        "水 补货 20": "zh",
+        "Karim在哪里": "zh",
+        "把李明分配给Ahmed": "zh",
+        "今天收入多少": "zh",
+        "revenue today": "en",
+    }
+    for text, lang in cases.items():
+        assert owner_ai.reply_lang(text) == lang, text

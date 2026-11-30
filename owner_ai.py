@@ -47,10 +47,22 @@ def detect_lang(text: str) -> str:
     return "zh" if CJK.search(text) else "en"
 
 
+LATIN_WORD = re.compile(r"[A-Za-z]{2,}")
+CJK_RUN = re.compile(r"[一-鿿]+")
+
+
 def reply_lang(text: str) -> str:
-    """The language every reply uses: 'zh' if the message has Chinese characters, else 'en'.
-    Darija/Arabic input is still understood (keywords below), but always answered in English."""
-    return "zh" if CJK.search(text) else "en"
+    """The language every reply uses: Chinese for a Chinese message, else English.
+    A message that is English around a short Chinese name ("how much 水 is left?",
+    "who is closest to 李娜?") is an English question: 2+ English words and every
+    Chinese run at most 4 characters long. Darija/Arabic input is understood but
+    always answered in English."""
+    runs = CJK_RUN.findall(text)
+    if not runs:
+        return "en"
+    if len(LATIN_WORD.findall(text)) >= 2 and all(len(r) <= 4 for r in runs):
+        return "en"
+    return "zh"
 
 
 def _has(pattern: str, text: str) -> bool:
