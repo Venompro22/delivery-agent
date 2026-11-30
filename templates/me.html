@@ -81,7 +81,7 @@
             empty: 'No past orders yet.', added: 'Order added', bad: 'This tracking link is not valid',
             shop: 'Order now', where: 'Tap the map to set where we deliver, then add your building and room.',
             addr: 'Building, floor, room (e.g. Bldg 5, room 302)', place: 'Place order', total: n => `Total ¥${n}`,
-            needItems: 'Choose at least one product', needPin: 'Tap the map to set the delivery spot',
+            soldOut: 'Sold out / 已售罄', needItems: 'Choose at least one product', needPin: 'Tap the map to set the delivery spot',
             needAddr: 'Add your building and room', placed: 'Order sent! The shop will confirm it soon.',
             cancel: 'Cancel', keep: 'Keep', cancelAsk: 'Cancel this order?', here: 'Deliver here',
             again: 'Order again', againGone: 'Some products are not sold any more',
@@ -99,7 +99,7 @@
             empty: '还没有历史订单～', added: '订单已添加', bad: '追踪链接无效',
             shop: '立即下单', where: '在地图上点一下送货位置，再填楼号和房间号～',
             addr: '楼号、楼层、房间（如 5号楼302）', place: '下单', total: n => `合计 ¥${n}`,
-            needItems: '先选一件商品吧', needPin: '在地图上点一下送货位置', needAddr: '填一下楼号和房间号',
+            soldOut: '已售罄 / Sold out', needItems: '先选一件商品吧', needPin: '在地图上点一下送货位置', needAddr: '填一下楼号和房间号',
             placed: '下单成功！商家确认后马上配送～', cancel: '取消', keep: '保留', cancelAsk: '确定取消这个订单吗？', here: '送到这里',
             again: '再来一单', againGone: '有些商品已下架啦',
             fee: n => `配送费 ¥${n}`, feeFree: '免配送费', freeOver: n => `满¥${n}免配送费`, minOrder: n => `起送价 ¥${n}`,
@@ -306,8 +306,9 @@
       $('menu').innerHTML = products.map(p => `
         <div class="mp-prod">
           <div><div class="mp-item-name">${esc(p.name)}</div><div class="mp-time">¥${yuan(p.price)}${p.unit ? ' / ' + esc(p.unit) : ''}</div></div>
-          <div class="mp-qty"><button type="button" onclick="changeQty('${esc(p.id)}', -1)">-</button><span>${qty[p.id] || 0}</span>
-          <button type="button" onclick="changeQty('${esc(p.id)}', 1)">+</button></div>
+          ${p.available === 0 || p.available < 0 ? `<span class="mp-tag cancelled">${T.soldOut}</span>` :
+          `<div class="mp-qty"><button type="button" onclick="changeQty('${esc(p.id)}', -1)">-</button><span>${qty[p.id] || 0}</span>
+          <button type="button" onclick="changeQty('${esc(p.id)}', 1)" ${(qty[p.id] || 0) >= maxQty(p) ? 'disabled' : ''}>+</button></div>`}
         </div>`).join('');
       const sub = products.reduce((s, p) => s + p.price * (qty[p.id] || 0), 0);
       const fee = sub > 0 ? feeFor(sub) : 0;
@@ -318,7 +319,10 @@
       if (shopInfo.min_order > 0 && sub < shopInfo.min_order) parts.push(T.minOrder(yuan(shopInfo.min_order)));
       $('fee-line').textContent = parts.join(' · ');
     }
-    function changeQty(id, step) { qty[id] = Math.max(0, Math.min(99, (qty[id] || 0) + step)); renderMenu(); }
+    const maxQty = p => p.available == null ? 99 : Math.max(0, Math.min(99, p.available));   // untracked: no cap
+    function changeQty(id, step) {
+      const p = products.find(x => x.id === id);
+      qty[id] = Math.max(0, Math.min(p ? maxQty(p) : 99, (qty[id] || 0) + step)); renderMenu(); }
     async function loadMenu() {
       try {
         const res = await fetch('/api/products');

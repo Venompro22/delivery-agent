@@ -74,11 +74,33 @@ window.ui = (() => {
     });
   }
 
+  // A question with one input; resolves with the typed text, or null on Cancel / Esc
+  function ask(msg, {ok = 'OK', cancel = 'Cancel', value = '', inputmode = 'text', placeholder = ''} = {}) {
+    return modal((dlg, close) => {
+      dlg.append(make('p', 'ui-msg', msg));
+      const input = make('input', 'ui-copybox');
+      input.value = value;
+      input.inputMode = inputmode;
+      input.placeholder = placeholder;
+      input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); close(input.value); } };
+      dlg.append(input);
+      const row = make('div', 'ui-actions');
+      const no = make('button', 'ui-btn', cancel);
+      const yes = make('button', 'ui-btn ui-primary', ok);
+      no.type = yes.type = 'button';
+      no.onclick = () => close(null);
+      yes.onclick = () => close(input.value);
+      row.append(no, yes);
+      dlg.append(row);
+      setTimeout(() => input.focus(), 0);
+    });
+  }
+
   // Copies straight away; if the browser refuses, shows the text to copy by hand
   async function copy(text, {done = 'Copied', title = 'Copy this'} = {}) {
     try { await navigator.clipboard.writeText(text); toast(done, 'ok'); }
     catch (e) { await show(title, text); }
   }
 
-  return {toast, confirm: confirmBox, show, copy};
+  return {toast, confirm: confirmBox, show, copy, ask};
 })();

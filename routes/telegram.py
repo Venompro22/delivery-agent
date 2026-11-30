@@ -5,6 +5,7 @@ from flask import request, jsonify
 import hmac
 import os
 import owner_ai
+import stock
 import re
 
 import fileapp as core
@@ -100,7 +101,7 @@ def telegram_webhook():
     if not text:
         return jsonify({"ok": True})
     lang = owner_ai.reply_lang(text)
-    question = gps_agent.answer(text) or owner_ai.answer(text, core.stats_data, core.late_now)
+    question = gps_agent.answer(text) or stock.answer(text) or owner_ai.answer(text, core.stats_data, core.late_now)
     if question:
         if question.get("reply_html"):
             send(question["reply_html"], html=True)

@@ -13,6 +13,7 @@ import numpy as np
 import os
 import owner_ai
 import re
+import stock
 import time
 
 import fileapp as core
@@ -44,7 +45,7 @@ def agent_message():
     # 💬 An owner question about the numbers ("今天收入多少?") is answered from the stats
     # GPS questions ("where is Ahmed") only for the real owner: demo visitors never see real drivers
     question = ((gps_agent.answer(text) if core.current_role() == "owner" else None)
-                or owner_ai.answer(text, core.stats_data, core.late_now))
+                or stock.answer(text) or owner_ai.answer(text, core.stats_data, core.late_now))
     if question:
         return jsonify(question)
 
@@ -95,8 +96,8 @@ def owner_preview(text: str) -> dict | None:
     """Parse an owner command and store it for Confirm. Returns the preview card data,
     {"kind", "error"} when the command is incomplete, or None when it is not a command."""
     open_drivers = [u for u in core.users.all() if u["status"] == "approved"]
-    a = owner_ai.parse_action(text, [o for o in core.orders_for_request()
-                                     if o.status != OrderStatus.CANCELLED], open_drivers)
+    a = stock.parse_restock(text) or owner_ai.parse_action(text, [o for o in core.orders_for_request()
+                                                                  if o.status != OrderStatus.CANCELLED], open_drivers)
     if not a or a.get("error"):
         return a
     order = core.store.get(a["order_id"]) if a.get("order_id") else None
@@ -108,6 +109,11 @@ def owner_preview(text: str) -> dict | None:
         names["driver"] = (core.users.get(a["driver_id"]) or {}).get("name", "?")
     if a["kind"] == "fee":
         names["old"] = f"{core.settings_store().all()['delivery_fee']:g}"
+    if a["kind"] == "restock":
+        p = core.product_store().get(a["product_id"]) or {}
+        old = p.get("stock")
+        names["old"] = "-" if old is None else str(old)
+        names["new"] = str((old or 0) + a["qty"])
     summary = owner_ai.describe(a, **names)
     return {"action": "preview", "kind": a["kind"], "lang": a["lang"], "by": a.get("by"),
             "summary": summary, "hint": owner_ai.CONFIRM_HINT[a["lang"]],
@@ -120,8 +126,13 @@ def run_owner_action(a: dict) -> tuple[bool, str]:
     kind = a.get("kind")
     if kind == "reroute":
         return _apply_reroute(a)
+    if kind == "restock":
+        ok, error = stock.run_restock(a)
+        if not ok:
+            return False, error
+        return True, owner_ai.DONE.get(a.get("lang"), owner_ai.DONE["en"]) + a.get("summary", "")
     if kind == "add_product":
-        fields, error = clean_product(a.get("name"), a.get("price"), a.get("unit", ""))
+        fields, error, _ = clean_product(a.get("name"), a.get("price"), a.get("unit", ""))
         if error:
             return False, error
         core.product_store().create(fields["name"], fields["price"], fields["unit"])

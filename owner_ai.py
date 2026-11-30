@@ -278,6 +278,8 @@ PREVIEW = {
               "en": "Change {order}'s order price from {old} to {price:g} yuan"},
     "add_product": {"zh": "添加产品：{name}，{price:g} 元/{unit}", "en": "Add product: {name}, {price:g} yuan / {unit}"},  # noqa: E501 - one string, clearer unwrapped
     "fee": {"zh": "把配送费从 {old} 改成 {fee:g} 元", "en": "Change the delivery fee from {old} to {fee:g} yuan"},
+    "restock": {"zh": "{name} 补货 {qty} 件（库存 {old} → {new}）",
+                "en": "Restock {name}: +{qty} (stock {old} → {new})"},
 }
 DONE = {"zh": "✅ 已完成：", "en": "✅ Done: "}
 CONFIRM_HINT = {"zh": "按确认执行，什么都还没改。", "en": "Nothing has changed yet. Press Confirm to do it."}
@@ -384,11 +386,13 @@ HELP = {
     "zh": "可以问我：今天收入多少？本周收入？几单迟到？最好的司机？什么卖得最好？\n"
           "或者下指令：李明 已付款 微信 · 取消 王芳 · 把李明分配给Ahmed · 王芳 价格 30 · "
           "添加产品 矿泉水 2元/瓶 · 配送费 5\n"
-          "GPS：Ahmed在哪里？· 谁离李明最近？· 今天谁跑得最多？",
+          "GPS：Ahmed在哪里？· 谁离李明最近？· 今天谁跑得最多？\n"
+          "库存：还剩多少水？· 水 补货 20",
     "en": "Ask me: revenue today? this week? late orders? best driver? top products?\n"
           "Or give a command: mark Karim paid wechat · cancel Karim · assign Karim to Ahmed · "
           "Karim price 30 · add product Water 2 yuan bottle · delivery fee 5\n"
-          "GPS: where is Ahmed? · who is closest to Karim? · who drove the most today?",
+          "GPS: where is Ahmed? · who is closest to Karim? · who drove the most today?\n"
+          "Stock: how much water is left? · restock water 20",
 }
 BUTTONS = {"zh": ("确认", "取消"), "en": ("Confirm", "Cancel")}
 DROPPED = {"zh": "已取消，什么都没改。", "en": "Cancelled, nothing changed."}

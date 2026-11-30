@@ -136,6 +136,11 @@
     "e.g. Closed today, back tomorrow at 9:00": "如：今天休息，明天 9:00 营业",
     "Shop link": "店铺链接", "Download QR code": "下载二维码",
     "Shop location": "店铺位置",
+    "Stock (empty = not tracked)": "库存（留空 = 不记库存）", "Low-stock alert at (default 5)": "库存提醒线（默认 5）",
+    "Low-stock alert at": "库存提醒线", "Stock not tracked": "不记库存", "Restock": "补货", "Stock updated": "库存已更新",
+    "Sold out · ": "已售罄 · ", "reserved": "已预订", "available": "可售", "Low stock": "库存不足",
+    "how many to add?": "补多少件？", "Add": "添加", "Over available stock": "超出可售库存",
+    "No low stock.": "没有库存不足的商品。", "Stock": "库存", "alert at": "提醒线",
     "Tap the map or drag the pin. You can also type the coordinates.": "点地图或拖动图钉，也可以直接输入坐标。", "(the max distance is measured from here)": "（最远配送距离从这里算）",
     "Set your shop location. Until then the distance is measured from the default driver start.":
       "请设置店铺位置。设置前，配送距离从默认的司机出发点算。",

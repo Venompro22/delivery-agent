@@ -12,6 +12,7 @@ import hmac
 import json
 import os
 import owner_ai
+import stock
 import re
 import requests
 import time
@@ -163,6 +164,9 @@ def checked_cart(body: dict):
     items, total, error = core.catalog_items(body.get("items"))
     if error:
         return None, core.bad_request(error)
+    short = stock.shortages(items)                     # reserved stock: never sell what open orders hold
+    if short:
+        return None, core.bad_request(stock.short_message(short), "items")
 
     # 1b) Shop rules: minimum order and delivery fee (never trusted from the browser).
     shop = core.settings_store().all()

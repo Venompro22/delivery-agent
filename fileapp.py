@@ -672,6 +672,12 @@ def product_store() -> ProductStore:
     return _products
 
 
+import stock  # noqa: E402 - every order status change moves stock (store.STATUS_HOOKS)
+import store as _store_module  # noqa: E402
+if stock.on_orders_changed not in _store_module.STATUS_HOOKS:
+    _store_module.STATUS_HOOKS.append(stock.on_orders_changed)
+
+
 from settings import SettingsStore  # noqa: E402
 
 _settings = None

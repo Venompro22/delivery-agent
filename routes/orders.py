@@ -13,6 +13,7 @@ from settings import clean as clean_settings, delivery_fee_for
 from users import find_nearest_driver
 import json
 import owner_ai
+import stock
 import os
 import re
 import requests
@@ -156,6 +157,7 @@ def add_order():
     # 1) Required fields must not be empty.
     name = str(body.get("name", "")).strip()
     lat_raw = str(body.get("lat", "")).strip()
+    warning = None
     lng_raw = str(body.get("lng", "")).strip()
     if not name or not lat_raw or not lng_raw:
         return core.bad_request("name, lat and lng are required")
@@ -212,6 +214,9 @@ def add_order():
         items, subtotal, error = core.catalog_items(raw_items)
         if error:
             return core.bad_request(error)
+        short = stock.shortages(items)                 # the owner may go over: they know, they decide
+        if short:
+            warning = "Over available stock / 超出可售库存: " + stock.short_message(short)
         fee = delivery_fee_for(subtotal, core.settings_store().all())
         price = round(subtotal + fee, 2)
         summary = ", ".join(f"{i['name']} x{i['qty']}" for i in items) + (f", delivery {fee:g}" if fee else "")
@@ -228,7 +233,8 @@ def add_order():
     core._store_add(order)
     url = f"{request.host_url.rstrip('/')}/track/{order.id}?k={core.track_key(order.id)}"
     reply = f"好的，订单收到啦！点这里实时查看配送进度：{url}"
-    return jsonify({"ok": True, "id": order.id, "track_url": url, "reply": reply, "snapped": snapped})
+    return jsonify({"ok": True, "id": order.id, "track_url": url, "reply": reply, "snapped": snapped,
+                    **({"warning": warning} if warning else {})})
 
 
 @core.app.route("/api/orders/<order_id>/deliver", methods=["POST"])
@@ -385,14 +391,6 @@ def edit_order(order_id):
   return jsonify({"ok": True})
 
 
-def _product_field(error, body):
-    """Which product input an error belongs to, so the page shows it under that field."""
-    arabic = owner_ai.arabic_field(name=body.get("name"), unit=body.get("unit"))
-    if arabic:
-        return arabic
-    return next((f for f in ("price", "unit", "name") if f in (error or "").lower()), None)
-
-
 @core.app.route("/api/settings/shop")
 @core.owner_required
 def get_shop_settings():
@@ -420,18 +418,20 @@ def products_page():
 def list_products():
     """The catalog. The owner also sees hidden products (?all=1)."""
     show_hidden = core.current_role() == "owner" and request.args.get("all") == "1"
-    return jsonify(core.product_store().all(include_hidden=show_hidden))
+    return jsonify(stock.with_available(core.product_store().all(include_hidden=show_hidden)))
 
 
 @core.app.route("/api/products", methods=["POST"])
 @core.owner_required
 def add_product():
     body = request.get_json(silent=True) or {}
-    fields, error = clean_product(body.get("name", ""), body.get("price", ""), body.get("unit", ""))
+    fields, error, field = clean_product(body.get("name", ""), body.get("price", ""), body.get("unit", ""),
+                                         body.get("stock", ""), body.get("low_at", ""))
     if error:
-        return core.bad_request(error, _product_field(error, body))
-    product = core.product_store().create(fields["name"], fields["price"], fields["unit"])
-    return jsonify({"ok": True, "product": product})
+        return core.bad_request(error, field)
+    product = core.product_store().create(**fields)
+    stock.check_alerts()
+    return jsonify({"ok": True, "product": stock.with_available([product])[0]})
 
 
 @core.app.route("/api/products/<product_id>", methods=["PUT"])
@@ -440,12 +440,34 @@ def edit_product(product_id):
     if not core.product_store().get(product_id):
         return jsonify({"ok": False}), 404
     body = request.get_json(silent=True) or {}
-    fields, error = clean_product(body.get("name"), body.get("price"), body.get("unit"))
+    fields, error, field = clean_product(body.get("name"), body.get("price"), body.get("unit"),
+                                         body.get("stock"), body.get("low_at"))
     if error:
-        return core.bad_request(error, _product_field(error, body))
+        return core.bad_request(error, field)
     if "active" in body:
         fields["active"] = bool(body["active"])
-    return jsonify({"ok": True, "product": core.product_store().update(product_id, **fields)})
+    product = core.product_store().update(product_id, **fields)
+    stock.check_alerts()
+    return jsonify({"ok": True, "product": stock.with_available([product])[0]})
+
+
+@core.app.route("/api/products/<product_id>/stock", methods=["POST"])
+@core.owner_required
+def change_stock(product_id):
+    """Quick +/- and Restock: {"add": n} (n may be negative). Owner only; untracked products refuse."""
+    if core.current_role() != "owner":
+        return jsonify({"ok": False, "error": "owner only"}), 403
+    p = core.product_store().get(product_id)
+    if not p:
+        return jsonify({"ok": False}), 404
+    if p["stock"] is None:
+        return core.bad_request("stock is not tracked for this product: set a stock in Edit first", "stock")
+    raw = str((request.get_json(silent=True) or {}).get("add", "")).strip()
+    if not re.fullmatch(r"-?\d+", raw) or not 0 < abs(int(raw)) <= 100000:
+        return core.bad_request("enter a whole number of items", "add")
+    core.product_store().add_stock({product_id: int(raw)})
+    stock.check_alerts()
+    return jsonify({"ok": True, "product": stock.with_available([core.product_store().get(product_id)])[0]})
 
 
 @core.app.route("/orders")

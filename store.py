@@ -48,6 +48,20 @@ MIGRATIONS = (("driver_id", "TEXT"), ("rating", "INTEGER"), ("proof", "TEXT"),  
               ("route_rank", "INTEGER"),                                                 # confirmed reroutes
               ("assigned_at", "REAL"))                                                   # "new" badge on reassign
 DRIVER = COLUMNS.index("driver_id")
+STATUS = COLUMNS.index("status")
+# Called as hook(changes) after an order is added or its status changes and the write succeeded:
+# changes = [(order, old status value or None for a new order, new status value)]. stock.py uses it,
+# so every delivery / un-delivery (button, owner AI, Telegram, future undo) moves stock in one place.
+STATUS_HOOKS: list = []
+
+
+def _run_hooks(changes: list) -> None:
+    """The orders are already saved: a failing hook is logged, never undoes or hides the save."""
+    for hook in STATUS_HOOKS:
+        try:
+            hook(changes)
+        except Exception as e:
+            print(f"order status hook failed: {e!r}", flush=True)
 
 
 class OrderStore:
@@ -131,7 +145,12 @@ class OrderStore:
                     con.executemany(f"INSERT INTO orders ({', '.join(COLUMNS)}) VALUES ({marks})", changed)
         finally:
             con.close()
+        moved = [(o, self._saved[o.id][STATUS] if o.id in self._saved else None, current[o.id][STATUS])
+                 for o in self.orders
+                 if (self._saved.get(o.id) or (None,) * len(COLUMNS))[STATUS] != current[o.id][STATUS]]
         self._saved = current
+        if moved:
+            _run_hooks(moved)
         return len(gone) + len(changed)
 
     def add(self, order: Order) -> Order:
@@ -140,6 +159,7 @@ class OrderStore:
         self._run(f"INSERT INTO orders ({', '.join(COLUMNS)}) VALUES ({marks})", [row])
         self.orders.append(order)
         self._saved[order.id] = row
+        _run_hooks([(order, None, row[STATUS])])
         return order
 
     def all(self) -> List[Order]:

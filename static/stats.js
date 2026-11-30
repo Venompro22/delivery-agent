@@ -56,11 +56,25 @@
 
       renderDrivers(d.drivers);
       renderProducts(d.top_products);
+      renderLowStock(d.low_stock);
     }
 
     load();
 
     // Best sellers: what to always keep in stock
+    // Tracked products at or below their alert threshold (available = stock - open orders)
+    function renderLowStock(rows) {
+      const box = document.getElementById('low-stock');
+      box.textContent = '';
+      if (!rows || !rows.length) { box.textContent = 'No low stock.'; return; }
+      for (const p of rows) {
+        const line = document.createElement('div');
+        line.textContent = `${p.available <= 0 ? '🔴 Sold out · ' : '⚠️ '}${p.name}: ${p.available} available` +
+          `${p.unit ? ' ' + p.unit : ''} (alert at ${p.low_at})`;
+        box.append(line);
+      }
+    }
+
     function renderProducts(products) {
       const box = document.getElementById('product-stats');
       box.textContent = '';

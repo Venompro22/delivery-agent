@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from eta_model import EtaModel, legs_from_orders
-from flask import jsonify, render_template
+from flask import jsonify, render_template, has_request_context
 from models import OrderStatus
 import json
 import optimizer as _optimizer_mod
@@ -11,6 +11,7 @@ import statistics
 import time
 
 import fileapp as core
+import stock
 
 
 @core.app.route("/api/stats")
@@ -85,6 +86,7 @@ def stats_data() -> dict:
         "revenue_week": round(sum(revenue.values()), 2),
         "to_collect": round(to_collect, 2),
         "top_products": _top_products(products_sold),
+        "low_stock": stock.low_stock() if has_request_context() and core.current_role() == "owner" else [],
     }
 
 

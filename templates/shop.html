@@ -76,7 +76,7 @@
       zh: { shop: '选购商品', where: '在地图上点一下送货位置（或用我的位置），再填楼号和房间号～', useLoc: '使用我的位置',
             addr: '楼号、楼层、房间（如 5号楼302）', name: '你的名字', phone: '手机号（11 位）', place: '下单',
             total: n => `合计 ¥${n}`, fee: n => `配送费 ¥${n}`, feeFree: '免配送费', freeOver: n => `满¥${n}免配送费`,
-            minOrder: n => `起送价 ¥${n}`, maxKm: n => `配送范围 ${n} 公里`, needItems: '先选一件商品吧',
+            minOrder: n => `起送价 ¥${n}`, maxKm: n => `配送范围 ${n} 公里`, soldOut: '已售罄 / Sold out', needItems: '先选一件商品吧',
             needPin: '在地图上点一下送货位置', needAddr: '填一下楼号和房间号', here: '送到这里', me: '你在这',
             done: '下单成功！', keep: '商家确认后马上配送。保存这个链接，随时查看订单进度：', copy: '复制链接',
             copied: '已复制', open: '查看进度', empty: '暂时没有商品～', other: 'EN', noLoc: '无法获取你的位置' },
@@ -84,7 +84,7 @@
             useLoc: 'Use my location', addr: 'Building, floor, room (e.g. Bldg 5, room 302)', name: 'Your name',
             phone: 'Mobile number (11 digits)', place: 'Place order', total: n => `Total ¥${n}`, fee: n => `Delivery ¥${n}`,
             feeFree: 'Free delivery', freeOver: n => `free over ¥${n}`, minOrder: n => `Minimum order ¥${n}`,
-            maxKm: n => `We deliver within ${n} km`, needItems: 'Choose at least one product',
+            maxKm: n => `We deliver within ${n} km`, soldOut: 'Sold out / 已售罄', needItems: 'Choose at least one product',
             needPin: 'Tap the map to set the delivery spot', needAddr: 'Add your building and room', here: 'Deliver here',
             me: 'You are here', done: 'Order sent!', keep: 'The shop will confirm it soon. Keep this link to follow your order:',
             copy: 'Copy link', copied: 'Copied', open: 'Track', empty: 'No products yet.', other: '中文',
@@ -139,8 +139,9 @@
       $('menu').innerHTML = shop.products.map(p => `
         <div class="mp-prod">
           <div><div class="mp-item-name">${esc(p.name)}</div><div class="mp-time">¥${yuan(p.price)}${p.unit ? ' / ' + esc(p.unit) : ''}</div></div>
-          <div class="mp-qty"><button type="button" onclick="changeQty('${esc(p.id)}', -1)">-</button><span>${qty[p.id] || 0}</span>
-          <button type="button" onclick="changeQty('${esc(p.id)}', 1)">+</button></div>
+          ${p.available === 0 || p.available < 0 ? `<span class="mp-tag cancelled">${T.soldOut}</span>` :
+          `<div class="mp-qty"><button type="button" onclick="changeQty('${esc(p.id)}', -1)">-</button><span>${qty[p.id] || 0}</span>
+          <button type="button" onclick="changeQty('${esc(p.id)}', 1)" ${(qty[p.id] || 0) >= maxQty(p) ? 'disabled' : ''}>+</button></div>`}
         </div>`).join('') || `<div class="mp-empty">${T.empty}</div>`;
       const sub = subtotal(), fee = sub > 0 ? feeFor(sub) : 0;
       $('total').textContent = T.total(yuan(Math.round((sub + fee) * 100) / 100));
@@ -151,7 +152,10 @@
       if (shop.max_km > 0) parts.push(T.maxKm(yuan(shop.max_km)));
       $('fee-line').textContent = parts.join(' · ');
     }
-    function changeQty(id, step) { qty[id] = Math.max(0, Math.min(99, (qty[id] || 0) + step)); render(); }
+    const maxQty = p => p.available == null ? 99 : Math.max(0, Math.min(99, p.available));   // untracked: no cap
+    function changeQty(id, step) {
+      const p = shop.products.find(x => x.id === id);
+      qty[id] = Math.max(0, Math.min(p ? maxQty(p) : 99, (qty[id] || 0) + step)); render(); }
 
     // A message that belongs to one input goes right under it
     function fieldMsg(field, text) {

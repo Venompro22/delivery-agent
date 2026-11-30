@@ -12,6 +12,7 @@ from models import OrderStatus
 from users import PHONE_RE
 
 import db
+import stock
 import fileapp as core
 from routes.customer import checked_cart, new_request
 from settings import shop_point
@@ -75,7 +76,8 @@ def shop_page():
 def shop_info_public():
     """What /shop needs: the active catalog and the shop rules. No login."""
     s = core.settings_store().all()
-    products = [{k: p[k] for k in ("id", "name", "price", "unit")} for p in core.product_store().all()]
+    products = [{k: p[k] for k in ("id", "name", "price", "unit", "available")}      # available None = untracked
+                for p in stock.with_available(core.product_store().all())]
     return jsonify({"ok": True, "name": shop_name(), "products": products,
                     "delivery_fee": s["delivery_fee"], "free_over": s["free_over"], "min_order": s["min_order"],
                     "max_km": s["max_km"], "accepting": s["accepting"],

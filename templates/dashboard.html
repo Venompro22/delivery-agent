@@ -725,6 +725,7 @@
       await refresh();
       highlightNew(data.id);
       if (data.snapped) showToast('Pin moved to where this customer really receives orders');
+      if (data.warning) showError(data.warning);       // saved anyway: the owner may sell above available stock
       if (data.reply) showReply(data.reply);
     }
         async function parseMessage() {
