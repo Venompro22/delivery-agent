@@ -219,6 +219,13 @@ def _find_order(text: str, orders: list):
         longest = max(names, key=len, default=None)
         hits, how = [o for o in orders if o.customer_name == longest], "name"
     if not hits:
+        # Part of a Latin name ("youssef" for "youssef ech chebab"): only when it points at
+        # exactly one customer, so an ambiguous first name never picks the wrong order.
+        words = {w for w in re.findall(r"[a-z]{3,}", lowered)}
+        part = [o for o in orders if words & set(re.findall(r"[a-z]{3,}", (o.customer_name or "").lower()))]
+        if len({o.customer_name for o in part}) == 1:
+            hits, how = part, "name"
+    if not hits:
         return None, None
     # Several orders for the same customer: the newest still-open one, else the newest
     hits.sort(key=lambda o: (o.status.value in ("pending", "requested"), o.created_at or 0), reverse=True)

@@ -98,3 +98,20 @@ def test_bad_token_and_drivers_cannot_confirm(client):
     client.post("/logout")
     login_driver(client)
     assert confirm(client, token).status_code == 403
+
+
+def test_first_name_finds_the_order_when_unique(client):
+    login(client, "owner-pass")
+    o = order(name="youssef ech chebab", phone="15700122218")
+    r = preview(client, "mark youssef delivered")
+    assert r["kind"] == "deliver" and "youssef ech chebab" in r["summary"]
+    confirm(client, r["token"])
+    assert fileapp.store.get(o.id).status == OrderStatus.DELIVERED
+
+
+def test_ambiguous_first_name_is_not_guessed(client):
+    login(client, "owner-pass")
+    order(name="Ali Hassan", phone="13900000001")
+    order(name="Ali Karim", phone="13900000002")
+    r = client.post("/api/agent", json={"text": "mark ali delivered"}).get_json()
+    assert r.get("action") != "preview"
