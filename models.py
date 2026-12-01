@@ -42,7 +42,7 @@ class Order:
     route_rank: Optional[int] = None  # stop order the owner confirmed (GPS agent reroute); None = optimizer decides
     cancelled_at: Optional[float] = None  # when it became cancelled (store.save sets it); the daily report
     assigned_at: Optional[float] = None  # when driver_id last changed (store.save sets it); the "new" badge
-    created_at: float = field(default_factory=time.time)
+    created_at: float = field(default_factory=lambda: time.time())   # looked up per call, so tests can move the clock
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
 
     # Filled in by the optimizer

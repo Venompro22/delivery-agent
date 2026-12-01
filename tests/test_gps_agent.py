@@ -11,6 +11,8 @@ from conftest import login, login_driver
 from gps_agent import core
 from models import Order
 
+pytestmark = pytest.mark.usefixtures("midday")   # 12:00: "today" never crosses midnight, no 22:00 report
+
 BASE = (30.2500, 119.7200)
 M_LAT = 1 / 111_000            # one metre north, in degrees
 

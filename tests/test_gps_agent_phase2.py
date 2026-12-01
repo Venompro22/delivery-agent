@@ -13,6 +13,8 @@ from models import OrderStatus
 from test_gps_agent import BASE, M_LAT, at, drive, driver, fresh_agent, kinds, order  # noqa: F401
 from test_telegram_webhook import CHAT, SECRET, press, say
 
+pytestmark = pytest.mark.usefixtures("midday")   # 12:00: "today" never crosses midnight, no 22:00 report
+
 
 @pytest.fixture
 def tg(client, monkeypatch):

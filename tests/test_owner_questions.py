@@ -7,6 +7,9 @@ import fileapp
 import owner_ai
 from conftest import login
 from models import Order, OrderStatus
+import pytest
+
+pytestmark = pytest.mark.usefixtures("midday")   # "today" is always 12:00, whatever the hour the suite runs at
 
 
 def delivered(price, driver_id=None, late=False, items=None, days_ago=0):

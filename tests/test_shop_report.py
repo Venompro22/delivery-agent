@@ -17,6 +17,8 @@ import test_gps_agent_phase2
 from test_gps_agent_phase2 import at_local, report_day
 from test_telegram_webhook import CHAT, SECRET, say, sent_texts
 
+pytestmark = pytest.mark.usefixtures("midday")   # "today" is always 12:00, whatever the hour the suite runs at
+
 fresh_agent = test_gps_agent.fresh_agent                       # autouse: fresh skill memory per test
 _no_telegram_env = test_gps_agent_phase2._no_telegram_env
 ARABIC = re.compile("[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")

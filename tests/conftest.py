@@ -54,3 +54,56 @@ def _isolate_logs(tmp_path, monkeypatch):
     import alerts
     monkeypatch.setattr(fileapp, "audit", AuditLog(str(tmp_path / "audit.db")))
     monkeypatch.setattr(alerts, "ALERT_LOG", str(tmp_path / "alerts.log"))
+
+
+# ---------- The clock: "today" tests never depend on the hour they run at ----------
+import datetime as _dt   # noqa: E402
+import time as _time     # noqa: E402
+
+_REAL_TIME, _REAL_LOCALTIME = _time.time, _time.localtime
+_REAL_STRFTIME, _REAL_CTIME = _time.strftime, _time.ctime
+
+
+class _FakeDateTime(_dt.datetime):
+    """datetime whose now() follows the faked time.time() (the app does `from datetime import datetime`)."""
+    @classmethod
+    def now(cls, tz=None):
+        return _dt.datetime.fromtimestamp(_time.time(), tz)
+
+
+def set_clock(monkeypatch, hour: int, minute: int = 0) -> float:
+    """Make it HH:MM today (shop time) for the app and the test, still ticking from there (a frozen clock
+    would hang anything that waits). Covers time.time, localtime / strftime / ctime without a time,
+    and datetime.now in every app module. Returns the new "now"."""
+    lt = _REAL_LOCALTIME()
+    target = _time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, hour, minute, 0, 0, 0, -1))
+    offset = target - _REAL_TIME()
+
+    def fake_time():
+        return _REAL_TIME() + offset
+    monkeypatch.setattr(_time, "time", fake_time)
+    monkeypatch.setattr(_time, "localtime", lambda secs=None: _REAL_LOCALTIME(fake_time() if secs is None else secs))
+    monkeypatch.setattr(_time, "strftime",
+                        lambda fmt, t=None: _REAL_STRFTIME(fmt, _time.localtime() if t is None else t))
+    monkeypatch.setattr(_time, "ctime", lambda secs=None: _REAL_CTIME(fake_time() if secs is None else secs))
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for mod in list(sys.modules.values()):           # the app's own modules only
+        if getattr(mod, "datetime", None) is _dt.datetime and (getattr(mod, "__file__", "") or "").startswith(root):
+            monkeypatch.setattr(mod, "datetime", _FakeDateTime)
+    return target
+
+
+@pytest.fixture(autouse=True)
+def _test_clock(monkeypatch):
+    """TEST_CLOCK=HH:MM runs the whole suite as if it were that time today (e.g. 00:05: proves
+    nothing depends on the hour). Unset: the real clock."""
+    hhmm = os.environ.get("TEST_CLOCK", "")
+    if hhmm:
+        h, m = hhmm.split(":")
+        set_clock(monkeypatch, int(h), int(m))
+
+
+@pytest.fixture
+def midday(monkeypatch):
+    """12:00 today: GPS points laid "15 min ago" and orders "delivered this morning" are always today."""
+    return set_clock(monkeypatch, 12)

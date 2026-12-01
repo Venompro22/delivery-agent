@@ -4,6 +4,9 @@ import time
 import fileapp
 from conftest import login, login_driver
 from models import Order, OrderStatus
+import pytest
+
+pytestmark = pytest.mark.usefixtures("midday")   # "today" is always 12:00, whatever the hour the suite runs at
 
 
 def add_order(client, **extra):
