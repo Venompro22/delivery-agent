@@ -15,7 +15,7 @@ from models import Order
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLUMNS = ["id", "customer_name", "lat", "lng", "phone", "note", "service_minutes",
            "promised_by", "status", "created_at", "delivered_at", "driver_id", "rating", "proof",
-           "price", "pay_method", "paid_at", "items", "trail", "route_rank", "assigned_at"]
+           "price", "pay_method", "paid_at", "items", "trail", "route_rank", "assigned_at", "cancelled_at"]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS orders (
@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS orders (
     items           TEXT DEFAULT '',
     trail           TEXT DEFAULT '',
     route_rank      INTEGER,
-    assigned_at     REAL
+    assigned_at     REAL,
+    cancelled_at    REAL
 )
 """
 # Columns added after the first release, oldest first (databases made before each feature).
@@ -47,7 +48,8 @@ MIGRATIONS = (("driver_id", "TEXT"), ("rating", "INTEGER"), ("proof", "TEXT"),  
               ("price", "REAL"), ("pay_method", "TEXT DEFAULT ''"), ("paid_at", "REAL"),  # payments
               ("items", "TEXT DEFAULT ''"), ("trail", "TEXT DEFAULT ''"),               # ordering, trails
               ("route_rank", "INTEGER"),                                                 # confirmed reroutes
-              ("assigned_at", "REAL"))                                                   # "new" badge on reassign
+              ("assigned_at", "REAL"),                                                   # "new" badge on reassign
+              ("cancelled_at", "REAL"))                                                  # daily report
 DRIVER = COLUMNS.index("driver_id")
 STATUS = COLUMNS.index("status")
 # Called as hook(changes) after an order is added or its status changes and the write succeeded:
@@ -137,6 +139,8 @@ class OrderStore:
             old = self._saved.get(o.id)
             if old is not None and old[DRIVER] != o.driver_id:
                 o.assigned_at = now
+            if old is not None and old[STATUS] != o.status.value and o.status.value == "cancelled":
+                o.cancelled_at = now                    # every cancel path (owner, customer, AI) routes through here
         current = {o.id: self._row(o) for o in self.orders}
         gone = [oid for oid in self._saved if oid not in current]
         changed = [row for oid, row in current.items() if self._saved.get(oid) != row]

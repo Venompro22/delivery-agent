@@ -5,6 +5,7 @@ from flask import request, jsonify
 import hmac
 import os
 import owner_ai
+import shop_report
 import stock
 import re
 
@@ -72,7 +73,11 @@ def telegram_webhook():
     update = request.get_json(silent=True) or {}
 
     def send(text, buttons=None, html=False):
-        payload = {"chat_id": owner_chat, "text": text[:4000]}
+        parts = alerts.split_text(text)             # a long reply (the daily report): several messages
+        for part in parts[:-1]:
+            alerts.telegram_api("sendMessage", {"chat_id": owner_chat, "text": part,
+                                                **({"parse_mode": "HTML"} if html else {})})
+        payload = {"chat_id": owner_chat, "text": parts[-1] if parts else ""}
         if html:
             payload["parse_mode"] = "HTML"           # the text is built with every name escaped
         if buttons:
@@ -101,7 +106,8 @@ def telegram_webhook():
     if not text:
         return jsonify({"ok": True})
     lang = owner_ai.reply_lang(text)
-    question = gps_agent.answer(text) or stock.answer(text) or owner_ai.answer(text, core.stats_data, core.late_now)
+    question = (shop_report.answer(text) or gps_agent.answer(text) or stock.answer(text)
+                or owner_ai.answer(text, core.stats_data, core.late_now))
     if question:
         if question.get("reply_html"):
             send(question["reply_html"], html=True)

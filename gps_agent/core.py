@@ -291,7 +291,10 @@ def event_store() -> EventStore:
 
 
 def telegram_text(e: Event) -> str:
-    """English + Chinese, never a phone number (skills never put addresses in messages)."""
+    """English + Chinese, never a phone number (skills never put addresses in messages).
+    The daily report is the shop's report, not a GPS alert: no prefix, a blank line between languages."""
+    if e.kind == "daily_report":
+        return PHONE_RE.sub("", f"{e.message_en}\n\n{e.message_zh}")
     return PHONE_RE.sub("", f"📍 GPS agent: {e.message_en}\n{e.message_zh}")
 
 
@@ -331,8 +334,9 @@ def run_tick(send, now: float | None = None) -> None:
     send(text) for alerts, send(text, buttons) for suggestions; send returns True when Telegram said ok."""
     for e in tick(now):
         b, text = buttons(e), telegram_text(e)
-        if len(text) > TELEGRAM_MAX:         # a long daily report: English and Chinese separately
-            ok = all([send(PHONE_RE.sub("", part)[:TELEGRAM_MAX]) for part in (e.message_en, e.message_zh)])
+        if len(text) > TELEGRAM_MAX:         # a long daily report: cut cleanly between sections / lines
+            import alerts
+            ok = all([send(part) for part in alerts.split_text(text, TELEGRAM_MAX)])
         elif b:
             ok = send(text, b)
             if isinstance(ok, dict) and ok.get("message_id"):   # closed later, when answered anywhere

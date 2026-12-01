@@ -66,6 +66,39 @@ def telegram_api(method: str, payload: dict):
     return reply.get("result") or True
 
 
+TELEGRAM_LIMIT = 4000      # Telegram refuses messages over 4096 characters; keep a margin
+
+
+def split_text(text: str, limit: int = TELEGRAM_LIMIT) -> list[str]:
+    """Pieces of at most `limit` characters, cut between lines (a blank line first, so report
+    sections stay whole when they can); a single line longer than that is cut where it must."""
+    out, cur = [], ""
+    for para in text.split("\n\n"):
+        block = para if not cur else cur + "\n\n" + para
+        if len(block) <= limit:
+            cur = block
+            continue
+        if cur:
+            out.append(cur)
+        cur = ""
+        for line in para.split("\n"):
+            while len(line) > limit:                     # one huge line: hard cut
+                if cur:
+                    out.append(cur)
+                    cur = ""
+                out.append(line[:limit])
+                line = line[limit:]
+            nxt = line if not cur else cur + "\n" + line
+            if len(nxt) <= limit:
+                cur = nxt
+            else:
+                out.append(cur)
+                cur = line
+    if cur:
+        out.append(cur)
+    return out
+
+
 def _telegram(text: str, buttons: list | None = None):
     """Best-effort push to the owner. Silently skipped if unset or unreachable (blocked, offline).
     buttons: one row of inline buttons [{"text", "callback_data"}] (GPS agent suggestions).

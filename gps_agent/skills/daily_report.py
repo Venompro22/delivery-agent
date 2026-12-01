@@ -1,6 +1,7 @@
-"""daily_report: once a day at 22:00 shop time (the app runs in SHOP_TZ), one message with each
-driver's day: km driven, minutes stopped away from stops, deliveries, on-time %, late orders with
-the agent's reason when it saw one. Days without any activity are skipped.
+"""daily_report: once a day at 22:00 shop time (the app runs in SHOP_TZ), the daily shop report
+(shop_report.py: money, orders, products, stock) with this skill's Drivers section: each driver's
+km driven, minutes stopped away from stops, deliveries, on-time %, late orders with the agent's
+reason when it saw one. Days without any activity are skipped.
 Sending: each attempt first takes a 10 min lease on the day's row in gps_reports (one atomic UPDATE,
 so two workers never both send). The day is marked sent only when Telegram answers ok; otherwise
 the lease runs out and the next attempt is 10 min later, until 23:59."""
@@ -89,7 +90,13 @@ def stopped_minutes(points, stops) -> float:
 
 
 def build(start: float, now: float):
-    """(english, chinese) report text, or None when nobody did anything today."""
+    """(english, chinese) daily shop report, or None for a day without activity (shop_report.py)."""
+    import shop_report
+    return shop_report.build(start, now, driver_lines)
+
+
+def driver_lines(start: float, now: float) -> tuple[list, list]:
+    """The report's Drivers section: one line per active driver ([english], [chinese])."""
     import fileapp as app
     from gps_agent.skills.questions import km_by_driver
     from models import OrderStatus
@@ -99,8 +106,7 @@ def build(start: float, now: float):
     for r in rows:
         pts.setdefault(r[0], []).append((r[1], r[2], r[3]))
     orders = [o for o in app.store.all() if not (o.note or "").startswith(app.DEMO_TAG)]
-    day = time.strftime("%Y-%m-%d", time.localtime(start))
-    en, zh = [f"📊 Daily report {day}"], [f"📊 {day} 日报"]
+    en, zh = [], []
     for u in app.users.all():
         if u.get("role", "driver") != "driver" or u.get("status") != "approved":
             continue
@@ -124,7 +130,7 @@ def build(start: float, now: float):
                   f"on time {on_time or 'n/a'}" + (f"; late: {', '.join(late_en)}" if late_en else ""))
         zh.append(f"• {u['name']}：{dist:.1f} 公里，离开送货点停留 {still:.0f} 分钟，送达 {len(done)} 单，"
                   f"准时率 {on_time or '无'}" + (f"；迟到：{'、'.join(late_zh)}" if late_zh else ""))
-    return ("\n".join(en), "\n".join(zh)) if len(en) > 1 else None
+    return en, zh
 
 
 @register
