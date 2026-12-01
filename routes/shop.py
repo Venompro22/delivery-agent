@@ -126,6 +126,9 @@ def shop_place_order():
     # No _snap_to_learned here: a guest could type someone else's phone and see their home on the
     # tracking map. And never link the order to an account by phone number: only the signed link.
     order = new_request(name, phone, cart)
+    if body.get("repeat") is True:                  # "repeat every week": same time next week, managed by the link
+        import subscriptions
+        subscriptions.create(order, 7, subscriptions._add_days(order.created_at, 7))
     _guest_db("INSERT INTO guest_orders (order_id, phone, ip, at) VALUES (?, ?, ?, ?)", (order.id, phone, ip, now))
     return jsonify({"ok": True, "id": order.id, "total": order.price, "fee": cart["fee"],
                     "track_url": f"/track/{order.id}?k={core.track_key(order.id)}"})

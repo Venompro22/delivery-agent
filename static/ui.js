@@ -75,10 +75,11 @@ window.ui = (() => {
   }
 
   // A question with one input; resolves with the typed text, or null on Cancel / Esc
-  function ask(msg, {ok = 'OK', cancel = 'Cancel', value = '', inputmode = 'text', placeholder = ''} = {}) {
+  function ask(msg, {ok = 'OK', cancel = 'Cancel', value = '', inputmode = 'text', placeholder = '', type = 'text'} = {}) {
     return modal((dlg, close) => {
       dlg.append(make('p', 'ui-msg', msg));
       const input = make('input', 'ui-copybox');
+      input.type = type;                                  // e.g. 'date' for a native date picker
       input.value = value;
       input.inputMode = inputmode;
       input.placeholder = placeholder;

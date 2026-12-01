@@ -7,6 +7,7 @@ import os
 import owner_ai
 import shop_report
 import stock
+import subscriptions
 import re
 
 import fileapp as core
@@ -106,7 +107,7 @@ def telegram_webhook():
     if not text:
         return jsonify({"ok": True})
     lang = owner_ai.reply_lang(text)
-    question = (shop_report.answer(text) or gps_agent.answer(text) or stock.answer(text)
+    question = (shop_report.answer(text) or subscriptions.answer(text) or gps_agent.answer(text) or stock.answer(text)
                 or owner_ai.answer(text, core.stats_data, core.late_now))
     if question:
         if question.get("reply_html"):

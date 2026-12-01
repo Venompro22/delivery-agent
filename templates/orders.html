@@ -42,6 +42,7 @@
       <button class="tab" data-f="pending">Pending</button>
       <button class="tab" data-f="delivered">Delivered</button>
       <button class="tab" data-f="today">Today</button>
+      {% if role == 'owner' %}<button class="tab" data-f="subs">Subscriptions</button>{% endif %}
     </div>
     <input id="q" placeholder="Search by name, phone or note…"/>
 
@@ -210,6 +211,7 @@
     });
 
     function render() {
+      if (filter === 'subs') return;                    // the Subscriptions tab draws itself
       const q = document.getElementById('q').value.trim().toLowerCase();
       const shown = orders.filter(o => {
         if (filter === 'requested' && o.status !== 'requested') return false;
@@ -267,13 +269,56 @@
       render();
     }
 
+    // ---------- 🔁 Subscriptions tab (owner): customer, items, every, next date, status ----------
+    const EVERY = {7: 'every week', 14: 'every 2 weeks', 30: 'every month'};
+    let subsRows = [];
+    async function loadSubs() {
+      const res = await fetch('/api/subscriptions');
+      if (res.status === 401) { location.href = '/login'; return; }
+      const d = await res.json();
+      subsRows = d.ok ? d.subscriptions : [];
+      renderSubs();
+    }
+    function renderSubs() {
+      document.getElementById('list').innerHTML = subsRows.map(s => `
+        <div class="order ${s.status === 'paused' ? 'delivered' : ''}">
+          <div class="row"><b>${esc(s.name)}</b>${s.phone ? `<span class="meta">${esc(s.phone)}</span>` : ''}
+            <span class="badge ${s.status === 'paused' ? 'cancelled' : 'pending'}">${s.status === 'paused' ? 'Paused' : 'Active'}</span>
+            ${s.guest ? '<span class="badge">Guest</span>' : ''}</div>
+          <div class="meta">${s.items.map(i => `${esc(i.name)} ×${i.qty}`).join(', ')} · ${EVERY[s.every_days] || ''}</div>
+          <div class="meta">Next: ${esc(s.next_date)}${s.window ? ' ' + esc(s.window) : ''}${s.skip_next ? ' (skipped)' : ''}</div>
+          <div class="actions">
+            <button class="btn" onclick="subAction('${s.id}', '${s.status === 'paused' ? 'resume' : 'pause'}')">${s.status === 'paused' ? 'Resume' : 'Pause'}</button>
+            <button class="btn" onclick="subNextDate('${s.id}')">Edit next date</button>
+          </div>
+        </div>`).join('') || '<div class="empty">No repeat orders yet.</div>';
+    }
+    async function subSend(id, method, body) {
+      const res = await fetch(`/api/subscriptions/${encodeURIComponent(id)}`, {
+        method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { ui.toast(d.error || 'Could not save', 'error'); return false; }
+      return true;
+    }
+    async function subAction(id, action) {
+      const s = subsRows.find(x => x.id === id);
+      const ok = await ui.confirm(action === 'pause' ? `Pause ${s.name}'s repeat order?` : `Resume ${s.name}'s repeat order?`,
+                                  {ok: action === 'pause' ? 'Pause' : 'Resume'});
+      if (ok && await subSend(id, 'POST', {action})) loadSubs();
+    }
+    async function subNextDate(id) {
+      const s = subsRows.find(x => x.id === id);
+      const date = await ui.ask(`Next delivery for ${s.name}`, {ok: 'Save', type: 'date', value: s.next_date});
+      if (date && await subSend(id, 'PUT', {next_date: date})) { ui.toast('Saved', 'ok'); loadSubs(); }
+    }
+
     document.getElementById('tabs').addEventListener('click', e => {
       const btn = e.target.closest('.tab');
       if (!btn) return;
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('on'));
       btn.classList.add('on');
       filter = btn.dataset.f;
-      render();
+      if (filter === 'subs') loadSubs(); else render();
     });
     document.getElementById('q').addEventListener('input', render);
     // /orders#requested opens straight on the customer requests

@@ -119,3 +119,10 @@ h1.done { color: var(--ok); }
   text-align: center; color: #fff; background: #16a34a; animation: arrived-pulse 1.6s ease-in-out infinite; }
 @keyframes arrived-pulse { 50% { box-shadow: 0 0 0 8px rgba(22, 163, 74, .25); } }
 @media (prefers-reduced-motion: reduce) { .arrived { animation: none; } }
+
+/* Guest repeat order panel */
+.repeat { margin-top: 14px; text-align: left; }
+.repeat h2 { margin: 0 0 6px; font-size: 16px; }
+.rp-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.rp-btn { flex: 1; min-width: 96px; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--border, #2a2e37);
+          background: var(--surface, #1a1d24); color: inherit; font: inherit; cursor: pointer; }

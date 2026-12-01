@@ -753,6 +753,7 @@ from routes.customer import (  # noqa: E402,F401
     _notify_new_request, _remember_trail, _road_line, _trail_start, catalog_items, public_note,
     restore_trails)
 import routes.shop  # noqa: E402,F401 - public /shop page for guest orders
+import routes.subscriptions  # noqa: E402,F401 - repeat orders
 
 # After a restart or deploy, rebuild the live trails from driver_points (tests call it themselves,
 # so they never read the real database).

@@ -292,6 +292,11 @@ def _gps_watch_loop():
                     alerts._telegram(msg)
             except Exception as e:                # never let the watch crash the app
                 print(f"GPS watch failed: {e}", flush=True)
+            try:
+                import subscriptions
+                subscriptions.run_due()           # repeat orders due in the next 2 hours
+            except Exception as e:
+                print(f"Repeat orders failed: {e}", flush=True)
         if time.time() - cleaned_at >= POINTS_CLEAN_EVERY_S:
             cleaned_at = time.time()
             try:

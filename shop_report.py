@@ -9,6 +9,7 @@ from __future__ import annotations
 import time
 
 import fileapp as core
+import subscriptions
 from models import OrderStatus
 
 WEEKDAYS = (("Monday", "周一"), ("Tuesday", "周二"), ("Wednesday", "周三"), ("Thursday", "周四"),
@@ -101,6 +102,12 @@ def build(start: float, now: float, driver_lines=None) -> tuple[str, str] | None
                   f"new customers {n['new_customers']}")
         zh.append(f"📦 订单\n送达 {n['delivered']} · 取消 {n['cancelled']} · 进行中 {n['open']} · "
                   f"新顾客 {n['new_customers']}")
+
+    repeat = subscriptions.tomorrow(now)
+    if repeat:
+        what = "; ".join(f"{v['name']}: {subscriptions.items_text(v)}" for v in repeat)
+        en.append(f"🔁 Repeat orders tomorrow: {len(repeat)} ({what})")
+        zh.append(f"🔁 明天的定期订单：{len(repeat)}（{what}）")
 
     if n["top"]:
         en.append("🏆 Top products\n" + "\n".join(

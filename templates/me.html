@@ -55,6 +55,11 @@
       <div class="mp-msg" id="order-msg"></div>
     </div>
 
+    <div class="mp-card" id="subs-card" hidden>
+      <h2 id="t-subs"></h2>
+      <div id="subs" class="mp-list"></div>
+    </div>
+
     <div class="mp-card">
       <h2 id="t-orders"></h2>
       <div id="orders" class="mp-list"></div>
@@ -69,6 +74,22 @@
       <div class="mp-msg" id="msg"></div>
     </details>
   </section>
+
+  <!-- "Repeat this order": how often, the first day, the time window -->
+  <dialog id="rp-dlg" class="ui-dlg">
+    <form method="dialog" id="rp-form">
+      <h3 class="ui-title" id="rp-title"></h3>
+      <label class="mp-hint" for="rp-every" id="t-rp-every"></label>
+      <select id="rp-every" class="mp-input"></select>
+      <label class="mp-hint" for="rp-date" id="t-rp-date"></label>
+      <input id="rp-date" type="date" class="mp-input"/>
+      <label class="mp-hint" for="rp-window" id="t-rp-window"></label>
+      <select id="rp-window" class="mp-input"></select>
+      <div class="mp-msg bad" id="rp-msg"></div>
+      <div class="ui-actions"><button type="button" class="ui-btn" id="rp-cancel"></button>
+        <button type="submit" class="ui-btn ui-primary" id="rp-save"></button></div>
+    </form>
+  </dialog>
 
   <script src="/static/vendor/leaflet/leaflet.js?v={{ asset_v }}"></script>
   <script src="/static/gcj.js?v={{ asset_v }}"></script>
@@ -90,6 +111,12 @@
             next: 'You are next: the driver is heading to you', before: n => `${n} stop${n === 1 ? '' : 's'} before you`,
             arrived: 'Your driver is here! Please come down', arrivedShort: 'Here!', soon: 'Any moment', mins: m => `${m} min`,
             track: 'Track', me: 'You are here', other: '中文',
+            repeat: 'Repeat', rpTitle: 'Repeat this order', rpEvery: 'How often', rpDate: 'First delivery day',
+            rpWindow: 'Delivery time', rpSave: 'Save', rpCancel: 'Cancel', anyTime: 'Any time',
+            every: { 7: 'Every week', 14: 'Every 2 weeks', 30: 'Every month' }, subs: 'My repeat orders',
+            nextOn: d => `next ${d}`, paused: 'Paused', skipped: 'next one skipped', pause: 'Pause', resume: 'Resume',
+            skip: 'Skip next', unskip: 'Undo skip', stop: 'Cancel', stopAsk: 'Stop this repeat order for good?',
+            keep: 'Keep it', rpDone: 'Repeat order saved',
             lastSeen: m => `Driver last seen ${m} min ago`, route: "Driver's route", noRoute: 'No route was recorded for this order',
             aiPh: 'Or just type it: 2 water to bldg 5 room 302', aiBtn: 'Read',
             aiGot: list => `Understood: ${list}. Check the cart below, then press Place order.`,
@@ -107,6 +134,12 @@
             next: '下一站就是你，骑手正在赶来', before: n => `前面还有 ${n} 站`,
             arrived: '司机到啦，下楼取一下～', arrivedShort: '到啦！', soon: '马上到', mins: m => `${m} 分钟`,
             track: '查看进度', me: '你在这', other: 'EN',
+            repeat: '定期', rpTitle: '定期重复这个订单', rpEvery: '多久一次', rpDate: '第一次送货日期',
+            rpWindow: '送货时间', rpSave: '保存', rpCancel: '取消', anyTime: '不限',
+            every: { 7: '每周', 14: '每两周', 30: '每月' }, subs: '我的定期订单',
+            nextOn: d => `下次 ${d}`, paused: '已暂停', skipped: '下次已跳过', pause: '暂停', resume: '恢复',
+            skip: '跳过下次', unskip: '取消跳过', stop: '取消定期', stopAsk: '确定永久取消这个定期订单吗？',
+            keep: '保留', rpDone: '定期订单已保存',
             lastSeen: m => `司机位置 ${m} 分钟前更新`, route: '配送路线', noRoute: '这个订单没有记录配送路线',
             aiPh: '或者直接打字：两桶水送到5号楼302', aiBtn: '识别',
             aiGot: list => `识别到：${list}。请核对下面的购物车，再点下单。`,
@@ -237,6 +270,7 @@
           <div class="mp-live-top"><span class="mp-dot amber"></span><b>${T.waiting}</b></div>
           ${o.note ? `<div class="mp-note">${esc(o.note)}</div>` : ''}
           <div class="mp-row"><a class="mp-btn ghost" href="${esc(o.track_url)}">${T.track}</a>
+          <button class="mp-btn ghost" type="button" onclick="repeatOrder('${esc(o.id)}')">${T.repeat}</button>
           <button class="mp-btn danger" type="button" onclick="cancelOrder('${esc(o.id)}')">${T.cancel}</button></div></div>`;
       }
       const m = o.eta_epoch ? Math.round((o.eta_epoch - Date.now() / 1000) / 60) : null;
@@ -274,6 +308,7 @@
           <div class="mp-item-side">
             ${o.has_trail ? `<button class="mp-chip small" type="button" onclick="showRoute('${esc(o.id)}')">${T.route}</button>` : ''}
             ${o.items && o.items.length ? `<button class="mp-chip small" type="button" onclick="orderAgain('${esc(o.id)}')">${T.again}</button>` : ''}
+            ${o.items && o.items.length && o.status === 'delivered' ? `<button class="mp-chip small" type="button" onclick="repeatOrder('${esc(o.id)}')">${T.repeat}</button>` : ''}
             <span class="mp-tag ${esc(o.status)}">${T.st[o.status] || esc(o.status)}</span>
           </div>
         </div>`).join('') || `<div class="mp-empty">${T.empty}</div>`;
@@ -391,6 +426,63 @@
       $('order-msg').className = 'mp-msg bad';
       $('shop').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+    // ---------- 🔁 Repeat orders ----------
+    const WINDOWS = ['09:00-12:00', '12:00-15:00', '15:00-18:00', '18:00-21:00'];
+    $('t-subs').textContent = T.subs; $('rp-title').textContent = T.rpTitle; $('t-rp-every').textContent = T.rpEvery;
+    $('t-rp-date').textContent = T.rpDate; $('t-rp-window').textContent = T.rpWindow;
+    $('rp-save').textContent = T.rpSave; $('rp-cancel').textContent = T.rpCancel;
+    $('rp-every').innerHTML = [7, 14, 30].map(n => `<option value="${n}">${T.every[n]}</option>`).join('');
+    $('rp-window').innerHTML = `<option value="">${T.anyTime}</option>` + WINDOWS.map(w => `<option>${w}</option>`).join('');
+    const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    let repeating = null;
+    function repeatOrder(id) {
+      repeating = id;
+      const tomorrow = new Date(Date.now() + 86400000), week = new Date(Date.now() + 7 * 86400000);
+      $('rp-date').min = ymd(tomorrow);
+      $('rp-date').value = ymd(week);
+      $('rp-msg').textContent = '';
+      $('rp-dlg').showModal();
+    }
+    $('rp-cancel').onclick = () => $('rp-dlg').close();
+    $('rp-form').onsubmit = async e => {
+      e.preventDefault();
+      const res = await fetch('/api/me/subscriptions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order_id: repeating, every_days: +$('rp-every').value, start_date: $('rp-date').value,
+                               window: $('rp-window').value }) });
+      const d = await res.json().catch(() => ({}));
+      if (!d.ok) { $('rp-msg').textContent = d.error || 'Error'; return; }
+      $('rp-dlg').close();
+      ui.toast(T.rpDone, 'ok');
+      loadSubs();
+    };
+    async function loadSubs() {
+      let d;
+      try { d = await (await fetch('/api/me/subscriptions')).json(); } catch (e) { return; }
+      const rows = (d.ok && d.subscriptions) || [];
+      $('subs-card').hidden = !rows.length;
+      const btn = (id, a, label) => `<button class="mp-chip small" type="button" onclick="subAct('${esc(id)}', '${a}')">${label}</button>`;
+      $('subs').innerHTML = rows.map(s => `
+        <div class="mp-item">
+          <div class="mp-item-main">
+            <div class="mp-item-name">${s.items.map(i => `${esc(i.name)} ×${i.qty}`).join(', ')}</div>
+            <div class="mp-time">${T.every[s.every_days] || ''} · ${s.status === 'paused' ? T.paused : T.nextOn(esc(s.next_date)) +
+              (s.window ? ' ' + esc(s.window) : '') + (s.skip_next ? ' · ' + T.skipped : '')}</div>
+          </div>
+          <div class="mp-item-side">
+            ${s.status === 'paused' ? btn(s.id, 'resume', T.resume) : btn(s.id, 'pause', T.pause)}
+            ${s.status === 'active' ? btn(s.id, s.skip_next ? 'unskip' : 'skip', s.skip_next ? T.unskip : T.skip) : ''}
+            ${btn(s.id, 'cancel', T.stop)}
+          </div>
+        </div>`).join('');
+    }
+    async function subAct(id, action) {
+      if (action === 'cancel' && !await ui.confirm(T.stopAsk, { ok: T.stop, cancel: T.keep, danger: true })) return;
+      const d = await (await fetch(`/api/me/subscriptions/${encodeURIComponent(id)}`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) })).json();
+      if (!d.ok) { ui.toast(d.error || 'Error', 'error'); return; }
+      loadSubs();
+    }
+
     async function cancelOrder(id) {
       if (!await ui.confirm(T.cancelAsk, { ok: T.cancel, cancel: T.keep, danger: true })) return;
       const d = await (await fetch(`/api/me/orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' })).json();
@@ -406,7 +498,7 @@
       if (d.ok) { input.value = ''; loadLive(); loadOrders(); }
     };
 
-    loadMenu(); loadOrders(); loadLive();
+    loadMenu(); loadOrders(); loadLive(); loadSubs();
     setInterval(() => { if (!document.hidden) loadLive(); }, 8000);
     setInterval(() => { if (!document.hidden) loadOrders(); }, 30000);
   </script>

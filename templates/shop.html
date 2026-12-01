@@ -18,6 +18,8 @@
     .sp-contact { display: grid; gap: 8px; margin-top: 8px; }
     .sp-link { word-break: break-all; font-size: 13px; color: #cbd5e1; margin: 8px 0; }
     .sp-closed { font-size: 15px; line-height: 1.6; }
+    .sp-repeat { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; }
+    .sp-repeat input { width: auto; margin: 0; }
     .sp-err { margin: 2px 0 0; font-size: 12px; color: #f87171; }
   </style>
 </head>
@@ -59,6 +61,7 @@
         <input id="name" class="mp-input" maxlength="40" autocomplete="name"/>
         <input id="phone" class="mp-input" maxlength="11" inputmode="numeric" autocomplete="tel"/>
       </div>
+      <label class="sp-repeat"><input id="repeat" type="checkbox"/> <span id="t-repeat"></span></label>
       <div class="hp" aria-hidden="true"><label>Website <input id="website" tabindex="-1" autocomplete="off"/></label></div>
       <div class="mp-fee" id="fee-line"></div>
       <div class="mp-total"><span id="total"></span><button id="place" class="mp-btn" type="button"></button></div>
@@ -79,7 +82,8 @@
             minOrder: n => `起送价 ¥${n}`, maxKm: n => `配送范围 ${n} 公里`, soldOut: '已售罄 / Sold out', needItems: '先选一件商品吧',
             needPin: '在地图上点一下送货位置', needAddr: '填一下楼号和房间号', here: '送到这里', me: '你在这',
             done: '下单成功！', keep: '商家确认后马上配送。保存这个链接，随时查看订单进度：', copy: '复制链接',
-            copied: '已复制', open: '查看进度', empty: '暂时没有商品～', other: 'EN', noLoc: '无法获取你的位置' },
+            copied: '已复制', open: '查看进度', repeat: '每周重复下单（随时可以在追踪链接里暂停或取消）',
+            repeatKeep: '每周会自动下同样的订单，用这个链接管理：',  empty: '暂时没有商品～', other: 'EN', noLoc: '无法获取你的位置' },
       en: { shop: 'Order', where: 'Tap the map to set where we deliver (or use my location), then add your building and room.',
             useLoc: 'Use my location', addr: 'Building, floor, room (e.g. Bldg 5, room 302)', name: 'Your name',
             phone: 'Mobile number (11 digits)', place: 'Place order', total: n => `Total ¥${n}`, fee: n => `Delivery ¥${n}`,
@@ -87,7 +91,9 @@
             maxKm: n => `We deliver within ${n} km`, soldOut: 'Sold out / 已售罄', needItems: 'Choose at least one product',
             needPin: 'Tap the map to set the delivery spot', needAddr: 'Add your building and room', here: 'Deliver here',
             me: 'You are here', done: 'Order sent!', keep: 'The shop will confirm it soon. Keep this link to follow your order:',
-            copy: 'Copy link', copied: 'Copied', open: 'Track', empty: 'No products yet.', other: '中文',
+            copy: 'Copy link', copied: 'Copied', open: 'Track',
+            repeat: 'Repeat every week (pause or cancel any time from the tracking link)',
+            repeatKeep: 'The same order comes every week. Manage it with this link:', empty: 'No products yet.', other: '中文',
             noLoc: 'Could not get your location' },
     };
     const T = TEXTS[lang];
@@ -101,7 +107,7 @@
     $('t-shop').textContent = T.shop; $('t-where').textContent = T.where; $('use-loc').textContent = T.useLoc;
     $('addr').placeholder = T.addr; $('name').placeholder = T.name; $('phone').placeholder = T.phone;
     $('place').textContent = T.place; $('t-done').textContent = T.done; $('t-keep').textContent = T.keep;
-    $('copy').textContent = T.copy; $('open').textContent = T.open;
+    $('copy').textContent = T.copy; $('open').textContent = T.open; $('t-repeat').textContent = T.repeat;
 
     // ---------- Map: Esri underneath, Gaode (GCJ-02, like the stored orders) on top in China ----------
     const CHINA = L.latLngBounds([18, 73], [54, 135.5]);
@@ -186,13 +192,15 @@
       try {
         const res = await fetch('/api/shop/order', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ items, lat: at.lat, lng: at.lng, address, name: $('name').value.trim(),
-                                 phone: $('phone').value.trim(), website: $('website').value }) });
+                                 phone: $('phone').value.trim(), website: $('website').value,
+                                 repeat: $('repeat').checked }) });
         const d = await res.json();
         if (!d.ok) { if (!fieldMsg(d.field, d.error || 'Error')) fail(d.error || 'Error'); return; }
         if (!d.track_url) return;                       // (the honeypot answer)
         try { localStorage.setItem('lastAddress', address); } catch (e) {}
         const link = location.origin + d.track_url;
         $('track-link').textContent = link;
+        if ($('repeat').checked) $('t-keep').textContent = T.repeatKeep;
         $('open').href = d.track_url;
         $('copy').onclick = () => ui.copy(link, { done: T.copied, title: T.copy });
         $('shop').hidden = true;

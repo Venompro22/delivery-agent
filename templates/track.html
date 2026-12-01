@@ -21,6 +21,8 @@
   <link rel="stylesheet" href="/static/css/track.css?v={{ asset_v }}"/>
   <link rel="stylesheet" href="/static/vendor/inter/inter.css?v={{ asset_v }}" media="print"/>
   <link rel="stylesheet" href="/static/pro.css?v={{ asset_v }}"/>
+  <link rel="stylesheet" href="/static/css/ui.css?v={{ asset_v }}"/>
+  <script src="/static/ui.js?v={{ asset_v }}" defer></script>
 </head>
 <body>
   <header class="brand">
@@ -30,6 +32,8 @@
   <main class="card" id="card" data-order="{{ order_id }}">
     <div class="icon"></div>
   </main>
+  <!-- A guest's repeat order, managed with this signed link (shown only when there is one) -->
+  <section class="card repeat" id="repeat" hidden></section>
   <div class="powered">Powered by 智送管家</div>
   <script src="/static/font-load.js?v={{ asset_v }}"></script>
   <script>
@@ -220,6 +224,48 @@
     load();
     timer = setInterval(load, 15000);
     setInterval(tick, 30000);
+
+    // ---------- 🔁 Repeat order (guests): pause, skip the next one, cancel ----------
+    const R = {
+      en: { title: '🔁 Repeat order', every: { 7: 'every week', 14: 'every 2 weeks', 30: 'every month' },
+            next: 'Next delivery', paused: 'Paused', skipped: 'next one skipped', pause: 'Pause', resume: 'Resume',
+            skip: 'Skip next', unskip: 'Undo skip', cancel: 'Cancel repeat', cancelAsk: 'Stop this repeat order for good?',
+            keep: 'Keep it', latest: 'Latest orders', done: 'Saved', gone: 'Repeat order cancelled' },
+      zh: { title: '🔁 定期订单', every: { 7: '每周', 14: '每两周', 30: '每月' },
+            next: '下次送货', paused: '已暂停', skipped: '下次已跳过', pause: '暂停', resume: '恢复',
+            skip: '跳过下次', unskip: '取消跳过', cancel: '取消定期', cancelAsk: '确定永久取消这个定期订单吗？',
+            keep: '保留', latest: '最近的订单', done: '已保存', gone: '定期订单已取消' },
+    }[lang === 'en' ? 'en' : 'zh'];
+    const repeatUrl = () => `/api/track/${encodeURIComponent(orderId)}/subscription?k=` +
+      encodeURIComponent(new URLSearchParams(location.search).get('k') || '');
+    async function loadRepeat() {
+      const box = document.getElementById('repeat');
+      let d;
+      try { d = await (await fetch(repeatUrl())).json(); } catch (e) { return; }
+      if (!d.ok) { box.hidden = true; return; }
+      const s = d.subscription;
+      const items = s.items.map(i => `${esc(i.name)} ×${i.qty}`).join(', ');
+      const state = s.status === 'paused' ? R.paused : `${R.next}: ${esc(s.next_date)}${s.window ? ' ' + esc(s.window) : ''}` +
+        (s.skip_next ? ` (${R.skipped})` : '');
+      const btn = (a, label) => `<button type="button" class="rp-btn" onclick="repeatAct('${a}')">${label}</button>`;
+      box.innerHTML = `<h2>${R.title}</h2><div class="sub">${items} · ${R.every[s.every_days] || ''}</div>
+        <div class="sub">${state}</div>
+        <div class="rp-row">${s.status === 'paused' ? btn('resume', R.resume) : btn('pause', R.pause)}
+          ${s.status === 'active' ? btn(s.skip_next ? 'unskip' : 'skip', s.skip_next ? R.unskip : R.skip) : ''}
+          ${btn('cancel', R.cancel)}</div>
+        ${d.orders.length ? `<div class="sub">${R.latest}: ${d.orders.map(o => `<a href="${esc(o.track_url)}">${esc(o.id)}</a>`).join(' · ')}</div>` : ''}`;
+      box.hidden = false;
+    }
+    async function repeatAct(action) {
+      if (action === 'cancel' && !await ui.confirm(R.cancelAsk, { ok: R.cancel, cancel: R.keep, danger: true })) return;
+      const res = await fetch(repeatUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                             body: JSON.stringify({ action }) });
+      const d = await res.json().catch(() => ({}));
+      if (!d.ok) { ui.toast(d.error || 'Error', 'error'); return; }
+      ui.toast(action === 'cancel' ? R.gone : R.done, 'ok');
+      loadRepeat();
+    }
+    loadRepeat();
   </script>
   <script src="/static/i18n.js?v={{ asset_v }}"></script>
   <script src="/static/pro.js?v={{ asset_v }}"></script>
