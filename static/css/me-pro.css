@@ -108,3 +108,8 @@ html, body { margin: 0; height: 100%; background: #0b1220; color: #e5e7eb;
   .mp-actions { gap: 6px; }
   .mp-chip { padding: 7px 10px; font-size: 12px; }
 }
+/* Repeat orders: the buttons go under the text on narrow phones, so the date stays on one line */
+#subs .mp-item { flex-wrap: wrap; row-gap: 8px; }
+#subs .mp-item-main { flex: 1 1 160px; min-width: 0; }
+#subs .mp-item-side { display: flex; flex-wrap: wrap; gap: 6px; }
+#subs .mp-time { white-space: nowrap; }
