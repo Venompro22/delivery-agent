@@ -104,7 +104,8 @@ def test_signal_frozen_same_exact_coordinates_for_5_min(client):
     fileapp.users.set_location(uid, *BASE, T + 200)                # still sending, never moving
     assert gps_agent.tick(T + 200) == []
     fileapp.users.set_location(uid, *BASE, T + 305)
-    assert kinds(gps_agent.tick(T + 305)) == ["gps_frozen"]
+    assert gps_agent.tick(T + 305) == []                            # dashboard only, not Telegram
+    assert [e["kind"] for e in core.event_store().recent()] == ["gps_frozen"]
 
 
 def test_fake_gps_jump(client):
@@ -371,3 +372,19 @@ def test_where_gives_a_map_link_not_raw_coordinates(client):
 def test_help_lists_gps_questions():
     import owner_ai
     assert "where is" in owner_ai.HELP["en"] and "在哪里" in owner_ai.HELP["zh"]
+
+
+def test_frozen_is_dashboard_only_and_once_per_still_period(client):
+    """A phone standing still repeats its position: no Telegram, and no repeat every 10 min."""
+    a = driver()
+    order(a)
+    T = time.time()
+    at(a, *BASE, T)
+    gps_agent.tick(T + 10)
+    fileapp.users.set_location(a, *BASE, T + 320)
+    assert [e for e in gps_agent.tick(T + 325) if e.kind == "gps_frozen"] == []     # not sent to Telegram
+    frozen = [e for e in core.event_store().recent() if e["kind"] == "gps_frozen"]
+    assert len(frozen) == 1 and frozen[0]["severity"] == "info"
+    fileapp.users.set_location(a, *BASE, T + 900)                                   # same spot, fresh fix
+    gps_agent.tick(T + 905)
+    assert len([e for e in core.event_store().recent() if e["kind"] == "gps_frozen"]) == 1

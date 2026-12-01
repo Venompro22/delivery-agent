@@ -8,6 +8,9 @@ LOST_MAX_S = 7200        # ... but not "never sent GPS today"
 WEAK_ACC_M = 50          # accuracy worse than this ...
 WEAK_FOR_S = 120         # ... for 2 minutes
 FROZEN_S = 300           # exactly the same coordinates for 5 min while on a delivery run
+# A phone that is simply standing still (at home, waiting at a door) also repeats the same
+# position, so "frozen" is only an info line on the dashboard card, once per still period.
+# Telegram alerts for a driver who stopped come from stop_detector, which knows the stops.
 
 
 @register
@@ -16,6 +19,7 @@ class SignalGuard(Skill):
 
     def __init__(self):
         self.same = {}                       # driver id -> (lat, lng, since)
+        self.told = {}                       # driver id -> "since" already reported (once per still period)
 
     def check(self, state, now):
         out = []
@@ -41,8 +45,9 @@ class SignalGuard(Skill):
             here, prev = (d.lat, d.lng), self.same.get(d.id)
             if not prev or (prev[0], prev[1]) != here:
                 self.same[d.id] = (d.lat, d.lng, now)
-            elif now - prev[2] >= FROZEN_S:
-                out.append(Event(d.id, "gps_frozen", "warn",
+            elif now - prev[2] >= FROZEN_S and self.told.get(d.id) != prev[2]:
+                self.told[d.id] = prev[2]
+                out.append(Event(d.id, "gps_frozen", "info",
                                  f"{d.name}: GPS frozen, identical position for {int((now - prev[2]) // 60)} min",
                                  f"{d.name}：GPS 卡住了，{int((now - prev[2]) // 60)} 分钟位置完全不变",
                                  {"since": prev[2]}, demo=d.demo))
