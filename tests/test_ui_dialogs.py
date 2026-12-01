@@ -52,3 +52,19 @@ def test_customer_screen_uses_in_page_dialogs(client):
     scripts = "\n".join(re.findall(r"<script>(.*?)</script>", html, re.S))
     assert not NATIVE.search(scripts)
     assert "keep: '保留'" in html
+
+
+def test_orders_page_can_mark_delivered_and_stock_moves(client):
+    import fileapp
+    login(client, "owner-pass")
+    html = client.get("/orders").get_data(as_text=True)
+    assert "deliverOrder(" in html
+    pid = client.post("/api/products", json={"name": "Water", "price": "18", "stock": "10"}).get_json()["product"]["id"]
+    from models import Order
+    import json
+    o = Order(customer_name="Li", lat=30.25, lng=119.72,
+              items=json.dumps([{"id": pid, "name": "Water", "unit": "", "price": 18, "qty": 3}]))
+    fileapp.store.add(o)
+    assert client.post(f"/api/orders/{o.id}/deliver").get_json()["ok"]
+    stock = [p for p in client.get("/api/products?all=1").get_json() if p["id"] == pid][0]["stock"]
+    assert stock == 7

@@ -129,6 +129,18 @@
       load();
     }
 
+    // ✓ Delivered from the list: asks first, because it takes stock and counts the revenue
+    async function deliverOrder(id) {
+      const o = orders.find(x => x.id === id);
+      if (!o || !await ui.confirm(`Mark ${o.name}'s order as delivered?`, {ok: 'Delivered', cancel: 'Not yet'})) return;
+      const res = await fetch(`/api/orders/${id}/deliver`, {method: 'POST'});
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) { ui.toast(data.error || 'Could not mark delivered', 'error'); return; }
+      ui.toast('Delivered ✓', 'ok');
+      lastSignature = '';
+      load();
+    }
+
     async function cancelOrder(id) {
       if (!await ui.confirm('Cancel this order?', {ok: 'Cancel order', cancel: 'Keep', danger: true})) return;
       const res = await fetch(`/api/orders/${id}/cancel`, {method: 'POST'});
@@ -235,7 +247,8 @@
             ${o.status === 'requested' ? `<button class="btn pay" onclick="confirmOrder('${o.id}')">Accept</button>
             <button class="btn cancel" onclick="cancelOrder('${o.id}')">Decline</button>` : ''}
             ${payButtons(o)}
-            ${o.status === 'pending' ? `<button class="btn" onclick="editOrder('${o.id}')">Edit</button>
+            ${o.status === 'pending' ? `<button class="btn pay" onclick="deliverOrder('${o.id}')">✓ Delivered</button>
+            <button class="btn" onclick="editOrder('${o.id}')">Edit</button>
             <button class="btn cancel" onclick="cancelOrder('${o.id}')">✕ Cancel</button>` : ''}
           </div>
         </div>`).join('') || '<div class="empty">No orders here.</div>';
