@@ -26,3 +26,7 @@
     padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
   .ui-actions .ui-btn { flex: 1; }
 }
+
+/* ui.list: a scrollable list of lines (stock history) */
+.ui-list { max-height: 55vh; overflow-y: auto; margin: 8px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ui-row { padding: 6px 0; border-bottom: 1px solid rgba(127, 127, 127, .18); }

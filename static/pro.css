@@ -157,3 +157,7 @@ a.back:hover { color: var(--text); border-color: var(--muted); background: var(-
 /* A server error under the input it belongs to (pro.js fieldError) */
 .field-err { color: var(--danger, #e5484d); font-size: 12px; margin: 2px 0 6px; }
 
+
+/* "Show demo orders" toggle on owner pages */
+.demo-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; opacity: .8; cursor: pointer; }
+.demo-toggle input { width: auto; margin: 0; }

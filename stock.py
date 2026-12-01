@@ -76,33 +76,32 @@ def short_message(short: list) -> str:
 # ---------- deliveries move stock (store.STATUS_HOOKS) ----------
 
 def on_orders_changed(changes: list) -> None:
-    """Delivered → stock down once; delivered → anything else → stock back. Then the alerts."""
+    """Delivered → stock down once; delivered → anything else → stock back. For each order the ledger
+    row (stock_moves), the stock and its stock_log row commit in ONE transaction: never one without
+    the other. Then the alerts."""
     import time
-    down, back, touched = {}, {}, False
-    path = core.product_store().path
-    con = db.connect(path)
+    touched = False
+    done = OrderStatus.DELIVERED.value
+    con = db.connect(core.product_store().path)
     try:
-        with con:
-            con.execute(MOVES)
-            for order, old, new in changes:
-                items = lines(order)
-                if not items or _demo(order):
-                    continue
-                touched = True
-                done = OrderStatus.DELIVERED.value
+        con.execute(MOVES)
+        con.commit()
+        for order, old, new in changes:
+            items = lines(order)
+            if not items or _demo(order):
+                continue
+            touched = True
+            with con:
                 if new == done and old != done:
                     if con.execute("INSERT OR IGNORE INTO stock_moves (order_id, at) VALUES (?, ?)",
                                    (order.id, time.time())).rowcount == 1:       # first time: count it
-                        for pid, n in items.items():
-                            down[pid] = down.get(pid, 0) - n
+                        core.product_store().move_stock({pid: -n for pid, n in items.items()}, "delivered",
+                                                        "system", order.id, con)
                 elif old == done and new != done:
                     if con.execute("DELETE FROM stock_moves WHERE order_id = ?", (order.id,)).rowcount == 1:
-                        for pid, n in items.items():
-                            back[pid] = back.get(pid, 0) + n
+                        core.product_store().move_stock(items, "undelivered", "system", order.id, con)
     finally:
         con.close()
-    moves = {pid: down.get(pid, 0) + back.get(pid, 0) for pid in {*down, *back}}
-    core.product_store().add_stock(moves)
     if touched:                                    # new / cancelled / delivered orders change "available"
         check_alerts()
 
@@ -142,6 +141,20 @@ def low_stock() -> list:
 # ---------- owner AI / Telegram: "how much water is left?" and "restock water 20" ----------
 
 RESTOCK = r"restock|re-stock|add stock|补货|进货|补库存|加库存"
+HISTORY = r"stock history|stock log|库存记录|库存历史|库存明细"
+LABELS = {"delivered": ("Delivered", "送达"), "undelivered": ("Delivery undone", "取消送达"),
+          "restock": ("Restock", "补货"), "adjust": ("Adjusted", "调整"), "set": ("Set in Edit", "编辑设定"),
+          "created": ("Created", "新建"), "ai_restock": ("Restock (AI)", "补货（AI）")}
+
+
+def history_line(row: dict, lang: str) -> str:
+    """"12-01 14:03  -2 → 28  Delivered (order ab12cd34)" in English or Chinese."""
+    import time
+    when = time.strftime("%m-%d %H:%M", time.localtime(row["created_at"]))
+    en, zh = LABELS.get(row["reason"], (row["reason"], row["reason"]))
+    after = "-" if row["stock_after"] is None else row["stock_after"]
+    ref = (f"（订单 {row['ref']}）" if lang == "zh" else f" (order {row['ref']})") if row["ref"] else ""
+    return f"{when}  {row['delta']:+d} → {after}  {zh if lang == 'zh' else en}{ref}"
 STOCK_Q = r"库存|还剩|剩多少|剩下多少|\bstock\b|\bleft\b|inventory|how many .* (?:have|left)"
 
 
@@ -159,9 +172,19 @@ def _product_in(text: str, products: list):
 def answer(text: str) -> dict | None:
     """Stock question → {"action": "answer", "topic": "stock", "lang", "reply"}, else None."""
     import owner_ai
+    lang = owner_ai.reply_lang(text)
+    if _has(HISTORY, text):
+        p = _product_in(text, core.product_store().all(include_hidden=True))
+        if not p:
+            reply = {"zh": "哪个商品？例如：桶装水 库存记录",
+                     "en": "Which product? For example: stock history Water"}[lang]
+        else:
+            rows = core.product_store().history(p["id"], 10)
+            reply = "\n".join([f"{p['name']}:"] + [history_line(r, lang) for r in rows]) if rows else \
+                {"zh": f"{p['name']}：还没有库存记录。", "en": f"{p['name']}: no stock changes yet."}[lang]
+        return {"action": "answer", "topic": "stock_history", "lang": lang, "reply": reply}
     if _has(RESTOCK, text) or not _has(STOCK_Q, text):
         return None
-    lang = owner_ai.reply_lang(text)
     products = with_available(core.product_store().all())
     one = _product_in(text, products)
     rows = [one] if one else [p for p in products if p["available"] is not None]
@@ -201,8 +224,7 @@ def run_restock(a: dict) -> tuple[bool, str | None]:
     p = core.product_store().get(str(a.get("product_id", "")))
     if not p:
         return False, "product not found"
-    if p["stock"] is None:
-        core.product_store().update(p["id"], stock=0)        # a restock starts tracking it
-    core.product_store().add_stock({p["id"]: int(a.get("qty", 0))})
+    # One atomic UPDATE (COALESCE: an untracked product starts tracking from 0), logged with it
+    core.product_store().move_stock({p["id"]: int(a.get("qty", 0))}, "ai_restock", "owner", start_tracking=True)
     check_alerts()
     return True, None

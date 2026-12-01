@@ -35,6 +35,7 @@
   <div class="wrap">
     <div class="top">
       <h1>Stats</h1>
+      {% if role == 'owner' %}<label class="demo-toggle"><input type="checkbox" data-demo-toggle/> Show demo orders</label>{% endif %}
       <span class="lang-slot" data-lang-slot></span>
       <a class="back" href="/">← Dashboard</a>
     </div>

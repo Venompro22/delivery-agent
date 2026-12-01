@@ -31,6 +31,24 @@ MIGRATIONS = (("stock", "INTEGER"),                                   # None = n
               ("low_at", "INTEGER NOT NULL DEFAULT 5"),               # low-stock alert threshold
               ("alert_level", "INTEGER NOT NULL DEFAULT 0"))          # 0 none, 1 low sent, 2 sold-out sent
 
+# Every stock change, written in the same transaction as the change itself.
+LOG_SCHEMA = """
+CREATE TABLE IF NOT EXISTS stock_log (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id  TEXT NOT NULL,
+    delta       INTEGER NOT NULL,
+    stock_after INTEGER,
+    reason      TEXT NOT NULL,
+    ref         TEXT,
+    who         TEXT NOT NULL,
+    created_at  REAL NOT NULL
+)
+"""
+LOG_INDEX = "CREATE INDEX IF NOT EXISTS stock_log_product ON stock_log (product_id, id)"
+# delivered / undelivered (ref = order id, by the system), restock (products page), adjust (+ / -),
+# set (edit dialog: delta = new - old), created (a new product with a stock), ai_restock (owner AI)
+REASONS = ("delivered", "undelivered", "restock", "adjust", "set", "created", "ai_restock")
+
 COLUMNS = ("id", "name", "price", "unit", "active", "created_at", "stock", "low_at", "alert_level")
 MAX_NAME, MAX_UNIT, MAX_PRICE, MAX_STOCK = 60, 20, 100000, 1000000
 LOW_AT = 5
@@ -91,6 +109,7 @@ class ProductStore:
             con.commit()
         finally:
             con.close()
+        db.ensure_tables(self.path, LOG_SCHEMA, LOG_INDEX)
 
     def _rows(self, sql: str, params=()) -> list[dict]:
         con = db.connect(self.path)
@@ -109,22 +128,26 @@ class ProductStore:
         rows = self._rows(f"SELECT {', '.join(COLUMNS)} FROM products WHERE id = ?", (product_id,))
         return rows[0] if rows else None
 
-    def create(self, name: str, price: float, unit: str = "", stock: int | None = None, low_at: int = LOW_AT) -> dict:
+    def create(self, name: str, price: float, unit: str = "", stock: int | None = None, low_at: int = LOW_AT,
+               who: str = "owner") -> dict:
         product = {"id": uuid.uuid4().hex[:8], "name": name, "price": price, "unit": unit,
                    "active": True, "created_at": time.time(), "stock": stock, "low_at": low_at, "alert_level": 0}
         con = db.connect(self.path)
         try:
-            con.execute("INSERT INTO products (id, name, price, unit, active, created_at, stock, low_at, alert_level) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
-                        (product["id"], name, price, unit, 1, product["created_at"], stock, low_at))
-            con.commit()
+            with con:
+                con.execute("INSERT INTO products (id, name, price, unit, active, created_at, stock, low_at, "
+                            "alert_level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
+                            (product["id"], name, price, unit, 1, product["created_at"], stock, low_at))
+                if stock is not None:
+                    _log(con, product["id"], stock, stock, "created", None, who)
         finally:
             con.close()
         return product
 
     def update(self, product_id: str, **fields) -> dict | None:
-        """Change name / price / unit / active / stock / low_at. Unknown keys are ignored."""
-        allowed = {k: v for k, v in fields.items() if k in ("name", "price", "unit", "active", "stock", "low_at")}
+        """Change name / price / unit / active / low_at. Unknown keys are ignored.
+        Stock never goes through here: move_stock / set_stock log every change."""
+        allowed = {k: v for k, v in fields.items() if k in ("name", "price", "unit", "active", "low_at")}
         if "active" in allowed:
             allowed["active"] = 1 if allowed["active"] else 0
         if allowed:
@@ -137,19 +160,58 @@ class ProductStore:
                 con.close()
         return self.get(product_id)
 
-    def add_stock(self, moves: dict) -> None:
-        """{product id: +n or -n} in one transaction; untracked products (stock NULL) stay untracked.
-        Atomic in SQL (stock = stock + ?), so two processes never lose an update."""
-        moves = {k: int(v) for k, v in moves.items() if v}
+    def move_stock(self, moves: dict, reason: str, who: str, ref: str | None = None, con=None,
+                   start_tracking: bool = False) -> None:
+        """{product id: +n or -n}, each with its stock_log row, in one transaction (the caller's `con`
+        when given, so a delivery's ledger row, stock and log commit together). Relative and atomic in
+        SQL (stock = stock + ?), so concurrent changes never overwrite each other. Untracked products
+        stay untracked unless start_tracking (a restock then starts from 0)."""
+        moves = {k: int(v) for k, v in moves.items() if int(v)}
         if not moves:
             return
+        if con is None:
+            own = db.connect(self.path)
+            try:
+                with own:
+                    self.move_stock(moves, reason, who, ref, own, start_tracking)
+            finally:
+                own.close()
+            return
+        new = "COALESCE(stock, 0) + ?" if start_tracking else "stock + ?"
+        only = "" if start_tracking else " AND stock IS NOT NULL"
+        for pid, n in moves.items():
+            if con.execute(f"UPDATE products SET stock = {new} WHERE id = ?{only}", (n, pid)).rowcount == 1:
+                after = con.execute("SELECT stock FROM products WHERE id = ?", (pid,)).fetchone()[0]
+                _log(con, pid, n, after, reason, ref, who)
+
+    def set_stock(self, product_id: str, new: int | None, expect: int | None, who: str) -> tuple[bool, int | None]:
+        """Absolute stock from the edit dialog, only if it is still `expect` (what the owner saw).
+        (True, new) when written, (False, current) when it changed meanwhile: never a stale overwrite."""
+        if new == expect:
+            return True, new
         con = db.connect(self.path)
         try:
             with con:
-                con.executemany("UPDATE products SET stock = stock + ? WHERE id = ? AND stock IS NOT NULL",
-                                [(n, pid) for pid, n in moves.items()])
+                n = con.execute("UPDATE products SET stock = ? WHERE id = ? AND stock IS NOT DISTINCT FROM ?",
+                                (new, product_id, expect)).rowcount
+                if n == 1:
+                    _log(con, product_id, (new or 0) - (expect or 0), new, "set", None, who)
+                    return True, new
+                row = con.execute("SELECT stock FROM products WHERE id = ?", (product_id,)).fetchone()
         finally:
             con.close()
+        return False, row[0] if row else None
+
+    def history(self, product_id: str, limit: int = 30) -> list[dict]:
+        """The newest stock_log rows of one product."""
+        con = db.connect(self.path)
+        try:
+            rows = con.execute("SELECT delta, stock_after, reason, ref, who, created_at FROM stock_log "
+                               "WHERE product_id = ? ORDER BY id DESC LIMIT ?", (product_id, limit)).fetchall()
+        finally:
+            con.close()
+        keys = ("delta", "stock_after", "reason", "ref", "who", "created_at")
+        return [dict(zip(keys, r, strict=False)) for r in rows]
 
     def raise_alert(self, product_id: str, level: int) -> bool:
         """Record that alert `level` was sent; True only for the one caller that moved it up."""
@@ -170,3 +232,10 @@ class ProductStore:
             con.commit()
         finally:
             con.close()
+
+
+def _log(con, product_id: str, delta: int, after, reason: str, ref, who: str) -> None:
+    """One stock_log row, inside the caller's transaction."""
+    assert reason in REASONS, reason
+    con.execute("INSERT INTO stock_log (product_id, delta, stock_after, reason, ref, who, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)", (product_id, delta, after, reason, ref, who, time.time()))

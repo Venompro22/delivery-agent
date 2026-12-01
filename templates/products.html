@@ -25,6 +25,7 @@
     .stock-line { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 6px; }
     .stock-btns { display: inline-flex; gap: 6px; }
     .stock-btns .btn { width: auto; padding: 4px 12px; }
+    .stock-history { font-size: 12px; }
     #shop-map { height: 220px; margin-top: 8px; border-radius: 12px; overflow: hidden; z-index: 0; }
   </style>
   <script src="/static/ui.js?v={{ asset_v }}" defer></script>
@@ -164,7 +165,8 @@
           <button class="btn" type="button" aria-label="One less" onclick="moveStock('${p.id}', -1)">−</button>
           <button class="btn" type="button" aria-label="One more" onclick="moveStock('${p.id}', 1)">+</button>
           <button class="btn pay" type="button" onclick="restock('${p.id}')">Restock</button>
-        </span></div>`;
+        </span>
+        <a href="#" class="stock-history" onclick="stockHistory('${p.id}'); return false">History</a></div>`;
     }
     async function moveStock(id, n) {
       if (await send(`/api/products/${id}/stock`, 'POST', {add: n})) load();
@@ -173,7 +175,23 @@
       const p = products.find(x => x.id === id);
       const n = await ui.ask(`Restock ${p.name}: how many to add?`, {ok: 'Add', inputmode: 'numeric', placeholder: '20'});
       if (n === null || !n.trim()) return;
-      if (await send(`/api/products/${id}/stock`, 'POST', {add: n.trim()})) { ui.toast('Stock updated', 'ok'); load(); }
+      if (await send(`/api/products/${id}/stock`, 'POST', {add: n.trim(), reason: 'restock'})) { ui.toast('Stock updated', 'ok'); load(); }
+    }
+    // The last 30 stock changes: time, change, stock after, reason (the i18n table translates the words)
+    const REASON = {delivered: 'Delivered', undelivered: 'Delivery undone', restock: 'Restock', adjust: 'Adjusted',
+                    set: 'Set in Edit', created: 'Created', ai_restock: 'Restock (AI)'};
+    async function stockHistory(id) {
+      const p = products.find(x => x.id === id);
+      const res = await fetch(`/api/products/${id}/stock-log`);
+      if (res.status === 401) { location.href = '/login'; return; }
+      const d = await res.json();
+      if (!d.ok) { ui.toast(d.error || 'Could not load', 'error'); return; }
+      const lines = d.rows.map(r => {
+        const when = new Date(r.created_at * 1000).toLocaleString([], {month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'});
+        const change = (r.delta > 0 ? '+' : '') + r.delta;
+        return `${when}  ${change} → ${r.stock_after ?? '-'}  ${REASON[r.reason] || r.reason}${r.ref ? ' · ' + r.ref : ''}`;
+      });
+      await ui.list(`History: ${p.name}`, lines, {empty: 'No stock changes yet.'});
     }
 
     async function load() {
@@ -221,6 +239,7 @@
       document.getElementById('pe-price').value = p.price ?? '';
       document.getElementById('pe-unit').value = p.unit || '';
       document.getElementById('pe-stock').value = p.stock ?? '';
+      document.getElementById('pe-stock').dataset.was = p.stock ?? '';     // what the owner saw
       document.getElementById('pe-low_at').value = p.low_at ?? 5;
       prodForm.querySelectorAll('.field-err').forEach(el => el.remove());
       prodForm.querySelectorAll('.invalid').forEach(el => el.classList.remove('invalid'));
@@ -237,9 +256,15 @@
         name: document.getElementById('pe-name').value.trim(),
         price: document.getElementById('pe-price').value.trim(),
         unit: document.getElementById('pe-unit').value.trim(),
-        stock: document.getElementById('pe-stock').value.trim(),
         low_at: document.getElementById('pe-low_at').value.trim(),
       };
+      // Stock only when the owner changed it, checked against the value they saw: saving a new price
+      // never writes back an old stock (a delivery may have changed it since the page loaded)
+      const stockInput = document.getElementById('pe-stock');
+      if (stockInput.value.trim() !== stockInput.dataset.was) {
+        body.stock = stockInput.value.trim();
+        body.stock_was = stockInput.dataset.was;
+      }
       const save = document.getElementById('pe-save');
       save.disabled = true;
       prodErr.hidden = true;

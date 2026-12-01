@@ -95,6 +95,7 @@
       <button type="button" id="tg-connect" onclick="connectTelegram()">Connect Telegram bot</button>
       <div id="tg-result" class="hint"></div>
     </details>
+    {% if role == 'owner' %}<label class="demo-toggle"><input type="checkbox" data-demo-toggle/> Show demo orders</label>{% endif %}
     <details class="manual-order" id="gps-agent" open>
       <summary>GPS agent</summary>
       <div id="gps-events" class="gps-events hint">No GPS events yet</div>
@@ -241,6 +242,8 @@
     let layer = L.layerGroup().addTo(map);
     let pickMarker = null;
 
+    // "Show demo orders" (owner): demo-tagged orders are hidden unless asked for; the choice is remembered
+    const DEMO_Q = (() => { try { return localStorage.getItem('showDemo') === '1' ? '?demo=1' : ''; } catch (e) { return ''; } })();
     async function api(url, options) {
       const res = await fetch(url, options);
       if (res.status === 401) { location.href = '/login'; throw new Error('login required'); }
@@ -961,7 +964,7 @@ const INTENT_NAMES = {new_order: 'New order', cancel: 'Cancel', question: 'Quest
       btn.textContent = 'Stop';
       try {
         while (simRunning) {
-          const data = await (await api('/api/route')).json();
+          const data = await (await api('/api/route' + DEMO_Q)).json();
           if (!data.stops.length) { showToast('All orders delivered!'); break; }
           const stop = data.stops[0], from = data.driver;
           // 🛣️ Drive along the real road (straight line if routing is unavailable)
@@ -1316,7 +1319,7 @@ const INTENT_NAMES = {new_order: 'New order', cancel: 'Cancel', question: 'Quest
     let refreshSeq = 0;
     async function refresh() {
       const seq = ++refreshSeq;
-      const res = await api('/api/route');
+      const res = await api('/api/route' + DEMO_Q);
       const data = await res.json();
       if (seq !== refreshSeq) return;        // a newer refresh started meanwhile: ignore this older answer
       drawDrivers(data.drivers || []);       // before the check below: drivers move even when orders don't

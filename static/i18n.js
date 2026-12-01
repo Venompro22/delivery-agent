@@ -140,7 +140,10 @@
     "Low-stock alert at": "库存提醒线", "Stock not tracked": "不记库存", "Restock": "补货", "Stock updated": "库存已更新",
     "Sold out · ": "已售罄 · ", "reserved": "已预订", "available": "可售", "Low stock": "库存不足",
     "how many to add?": "补多少件？", "Add": "添加", "Over available stock": "超出可售库存",
-    "No low stock.": "没有库存不足的商品。", "Stock": "库存", "alert at": "提醒线",
+    "No low stock.": "没有库存不足的商品。", "Stock": "库存", "alert at": "提醒线", "Show demo orders": "显示演示订单",
+    "History": "记录", "History: ": "库存记录：", "No stock changes yet.": "还没有库存记录。",
+    "Delivery undone": "取消送达", "Adjusted": "调整", "Set in Edit": "编辑设定", "Created": "新建",
+    "Restock (AI)": "补货（AI）", "Stock changed meanwhile": "库存已被修改",
     "Tap the map or drag the pin. You can also type the coordinates.": "点地图或拖动图钉，也可以直接输入坐标。", "(the max distance is measured from here)": "（最远配送距离从这里算）",
     "Set your shop location. Until then the distance is measured from the default driver start.":
       "请设置店铺位置。设置前，配送距离从默认的司机出发点算。",

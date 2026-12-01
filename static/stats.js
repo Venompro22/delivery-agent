@@ -11,7 +11,9 @@
     }
 
     async function load() {
-      const res = await fetch('/api/stats');
+      let demoQ = '';
+      try { if (localStorage.getItem('showDemo') === '1') demoQ = '?demo=1'; } catch (e) {}   // "Show demo orders"
+      const res = await fetch('/api/stats' + demoQ);
       if (res.status === 401) { location.href = '/login'; return; }
       const d = await res.json();
 

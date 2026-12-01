@@ -53,3 +53,12 @@
   btn.onclick = () => document.body.classList.toggle('panel-hidden');
   document.body.appendChild(btn);
 })();
+
+// "Show demo orders" toggle (owner pages): remembered per browser, the page reloads with it
+document.querySelectorAll('[data-demo-toggle]').forEach(box => {
+  try { box.checked = localStorage.getItem('showDemo') === '1'; } catch (e) {}
+  box.addEventListener('change', () => {
+    try { localStorage.setItem('showDemo', box.checked ? '1' : '0'); } catch (e) {}
+    location.reload();
+  });
+});

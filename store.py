@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 
 import db
@@ -69,6 +70,9 @@ class OrderStore:
         self.path = path
         self.orders: List[Order] = []
         self._saved: dict = {}                  # id -> row as last written; lets save() write only changes
+        # One save/add at a time: a request thread and a background thread saving together could each
+        # compare against the other's _saved and report a status change that never happened.
+        self._lock = threading.RLock()
         con = db.connect(self.path)
         try:
             con.execute(SCHEMA)
@@ -124,6 +128,10 @@ class OrderStore:
     def save(self) -> int:
         """Write only what changed since the last save: new, edited and removed orders.
         One atomic transaction, never half-written. Returns how many rows it touched."""
+        with self._lock:
+            return self._save()
+
+    def _save(self) -> int:
         now = time.time()
         for o in self.orders:                           # every assign / reassign / pool pick routes through here
             old = self._saved.get(o.id)
@@ -154,6 +162,10 @@ class OrderStore:
         return len(gone) + len(changed)
 
     def add(self, order: Order) -> Order:
+        with self._lock:
+            return self._add(order)
+
+    def _add(self, order: Order) -> Order:
         marks = ", ".join("?" for _ in COLUMNS)
         row = self._row(order)
         self._run(f"INSERT INTO orders ({', '.join(COLUMNS)}) VALUES ({marks})", [row])

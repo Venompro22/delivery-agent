@@ -96,11 +96,29 @@ window.ui = (() => {
     });
   }
 
+  // Read-only lines under a title (e.g. a product's stock history), with a Close button
+  function list(title, lines, {empty = 'Nothing yet', closeLabel = 'Close'} = {}) {
+    return modal((dlg, close) => {
+      dlg.append(make('h3', 'ui-title', title));
+      const box = make('div', 'ui-list');
+      if (!lines.length) box.append(make('p', 'ui-msg', empty));
+      lines.forEach(t => box.append(make('div', 'ui-row', t)));
+      dlg.append(box);
+      const row = make('div', 'ui-actions');
+      const c = make('button', 'ui-btn ui-primary', closeLabel);
+      c.type = 'button';
+      c.onclick = () => close(null);
+      row.append(c);
+      dlg.append(row);
+      setTimeout(() => c.focus(), 0);
+    });
+  }
+
   // Copies straight away; if the browser refuses, shows the text to copy by hand
   async function copy(text, {done = 'Copied', title = 'Copy this'} = {}) {
     try { await navigator.clipboard.writeText(text); toast(done, 'ok'); }
     catch (e) { await show(title, text); }
   }
 
-  return {toast, confirm: confirmBox, show, copy, ask};
+  return {toast, confirm: confirmBox, show, copy, ask, list};
 })();

@@ -170,3 +170,21 @@ def add_column(con, table: str, col: str, decl: str) -> None:
     except sqlite3.OperationalError as e:
         if "duplicate column" not in str(e).lower():
             raise
+
+
+def ensure_tables(path: str, *statements: str) -> None:
+    """CREATE TABLE / INDEX IF NOT EXISTS, each in its own transaction, safe when two processes start
+    together: Postgres can still raise a duplicate error from its catalog when both create the same
+    table at the same moment; that means "it exists now", so it counts as done."""
+    for sql in statements:
+        con = connect(path)
+        try:
+            con.execute(sql)
+            con.commit()
+        except Exception as e:
+            con.rollback()
+            if not (psycopg and isinstance(e, (psycopg.errors.DuplicateTable, psycopg.errors.DuplicateObject,
+                                               psycopg.errors.UniqueViolation))):
+                raise
+        finally:
+            con.close()

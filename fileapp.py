@@ -544,10 +544,14 @@ def customer_guard():
 
 
 def orders_for_request() -> list:
-    """All orders — except for a demo viewer, who only sees the demo ones."""
+    """All orders, except: a demo viewer only sees the demo ones, and the real owner does not see
+    demo orders unless the page asks for them (?demo=1, the "Show demo orders" toggle)."""
     orders = store.all()
-    if session.get("role") == "viewer":
+    role = session.get("role")
+    if role == "viewer":
         return [o for o in orders if (o.note or "").startswith(DEMO_TAG)]
+    if role == "owner" and request.args.get("demo") != "1":
+        return [o for o in orders if not (o.note or "").startswith(DEMO_TAG)]
     return orders
 
 

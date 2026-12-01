@@ -25,6 +25,7 @@
   <div class="wrap">
     <div class="top">
       <h1>All orders</h1>
+      {% if role == 'owner' %}<label class="demo-toggle"><input type="checkbox" data-demo-toggle/> Show demo orders</label>{% endif %}
       <span class="lang-slot" data-lang-slot></span>
       <a class="back" href="/">← Dashboard</a>
     </div>
@@ -240,8 +241,10 @@
         </div>`).join('') || '<div class="empty">No orders here.</div>';
     }
 
+    // "Show demo orders" (owner): demo-tagged orders are hidden unless asked for; the choice is remembered
+    const DEMO_Q = (() => { try { return localStorage.getItem('showDemo') === '1' ? '?demo=1' : ''; } catch (e) { return ''; } })();
     async function load() {
-      const res = await fetch('/api/orders');
+      const res = await fetch('/api/orders' + DEMO_Q);
       if (res.status === 401) { location.href = '/login'; return; }
       const data = await res.json();
       const signature = JSON.stringify(data);

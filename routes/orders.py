@@ -446,9 +446,36 @@ def edit_product(product_id):
         return core.bad_request(error, field)
     if "active" in body:
         fields["active"] = bool(body["active"])
+    if "stock" in fields:
+        # Absolute stock only against what the owner saw (stock_was); without it, against the current
+        # value. A stock changed meanwhile (a delivery, another tab) refuses instead of overwriting it.
+        current = core.product_store().get(product_id)["stock"]
+        expect = current
+        if "stock_was" in body:
+            was, error, _ = clean_product(stock=body.get("stock_was"))
+            if error:
+                return core.bad_request("stock_was must be a whole number or empty", "stock")
+            expect = was["stock"]
+        ok, now = core.product_store().set_stock(product_id, fields.pop("stock"), expect, "owner")
+        if not ok:
+            shown = "not tracked" if now is None else now
+            return jsonify({"ok": False, "field": "stock",
+                            "error": f"Stock changed meanwhile (now {shown}). Reload and try again / "
+                                     f"库存已被修改（现在 {shown}），请刷新后重试"}), 409
     product = core.product_store().update(product_id, **fields)
     stock.check_alerts()
     return jsonify({"ok": True, "product": stock.with_available([product])[0]})
+
+
+@core.app.route("/api/products/<product_id>/stock-log")
+@core.owner_required
+def stock_log(product_id):
+    """The last 30 stock changes of one product (the products page History dialog). Owner only."""
+    if core.current_role() != "owner":
+        return jsonify({"ok": False, "error": "owner only"}), 403
+    if not core.product_store().get(product_id):
+        return jsonify({"ok": False}), 404
+    return jsonify({"ok": True, "rows": core.product_store().history(product_id, 30)})
 
 
 @core.app.route("/api/products/<product_id>/stock", methods=["POST"])
@@ -462,10 +489,12 @@ def change_stock(product_id):
         return jsonify({"ok": False}), 404
     if p["stock"] is None:
         return core.bad_request("stock is not tracked for this product: set a stock in Edit first", "stock")
-    raw = str((request.get_json(silent=True) or {}).get("add", "")).strip()
+    body = request.get_json(silent=True) or {}
+    raw = str(body.get("add", "")).strip()
     if not re.fullmatch(r"-?\d+", raw) or not 0 < abs(int(raw)) <= 100000:
         return core.bad_request("enter a whole number of items", "add")
-    core.product_store().add_stock({product_id: int(raw)})
+    reason = "restock" if body.get("reason") == "restock" else "adjust"      # Restock button, or + / -
+    core.product_store().move_stock({product_id: int(raw)}, reason, "owner")
     stock.check_alerts()
     return jsonify({"ok": True, "product": stock.with_available([core.product_store().get(product_id)])[0]})
 
