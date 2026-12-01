@@ -173,6 +173,7 @@ def test_inactive_or_sold_out_products_are_left_out_with_a_note(client, catalog,
     assert subs.run_due(due(s)) == []                                             # nothing left: no order
     note = next(p for p in pings if "left out" in p)
     assert "桶装水 (sold out / 已售罄)" in note and "not sold any more" in note and "未包含" in note
+    assert catalog["tea"]["name"] + " (not sold any more" in note                  # by name, never by id
     client.put(f"/api/products/{catalog['water']['id']}", json={"stock": "10", "stock_was": "1"})
     o = subs.run_due(due(subs.get(sid)))[0]                                       # next week: water only
     assert [i["name"] for i in json.loads(o.items)] == ["桶装水"]

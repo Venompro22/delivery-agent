@@ -288,12 +288,14 @@ def _make_order(s: dict):
         wanted = json.loads(s["items"] or "[]")
     except ValueError:
         wanted = []
+    every = {p["id"]: p for p in core.product_store().all(include_hidden=True)}   # names of hidden ones too
     items, missing = [], []
     for it in wanted:
         p = catalog.get(str(it.get("id")))
         qty = int(it.get("qty") or 0)
         if not p or qty <= 0:
-            missing.append(f"{it.get('id')} (not sold any more / 已下架)")
+            gone = (every.get(str(it.get("id"))) or {}).get("name") or it.get("name") or "?"
+            missing.append(f"{gone} (not sold any more / 已下架)")
         elif p["available"] is not None and p["available"] < qty:
             missing.append(f"{p['name']} (sold out / 已售罄)")
         else:
