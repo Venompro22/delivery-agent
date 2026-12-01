@@ -12,6 +12,7 @@ from products import clean as clean_product
 from settings import clean as clean_settings, delivery_fee_for
 from users import find_nearest_driver
 import json
+import buckets
 import owner_ai
 import stock
 import os
@@ -136,6 +137,7 @@ def api_route():
                 "price": o.price,                     # yuan to collect (None = not set)
                 "paid": o.paid_at is not None,
                 "pay_method": o.pay_method or "",
+                "buckets": buckets.stop_info(o),      # 🪣 returnable items: the deliver dialog's question
             }
             for o in route
         ],
@@ -244,8 +246,25 @@ def deliver_order(order_id):
     if order and core.visible_to_me(order):            # 🛡️ never someone else's order (IDOR)
         if order.status != OrderStatus.PENDING:
             return core.bad_request("order is not open")
+        # 🪣 Empty buckets collected (0..N) and a first deposit, asked by the deliver dialog. Checked first,
+        # written just before the order turns delivered (so the bucket alert sees the real balance).
+        body = request.get_json(silent=True) or {}
+        info = buckets.stop_info(order)
+        empties, deposit = 0, None
+        if info:
+            try:
+                empties = int(body.get("empties") or 0)
+                deposit = round(float(body["deposit"]), 2) if body.get("deposit") not in (None, "", False) else None
+            except (TypeError, ValueError):
+                return core.bad_request("empties and deposit must be numbers", "empties")
+            if not 0 <= empties <= info["max_empties"]:
+                return core.bad_request(f"empties must be 0 to {info['max_empties']}", "empties")
+            if deposit is not None and not 0 <= deposit <= 100000:
+                return core.bad_request("deposit is out of range", "deposit")
         if order.driver_id is None and session.get("uid"):
             order.driver_id = session["uid"]      # a pool order belongs to whoever delivers it
+        if info:
+            buckets.record_at_delivery(order, empties, deposit, "driver" if session.get("uid") else "owner")
         core._mark_delivered(order)
         core.store.save()
         core._learn_place(order)
@@ -426,7 +445,8 @@ def list_products():
 def add_product():
     body = request.get_json(silent=True) or {}
     fields, error, field = clean_product(body.get("name", ""), body.get("price", ""), body.get("unit", ""),
-                                         body.get("stock", ""), body.get("low_at", ""))
+                                         body.get("stock", ""), body.get("low_at", ""),
+                                         body.get("returnable", False), body.get("deposit", ""))
     if error:
         return core.bad_request(error, field)
     product = core.product_store().create(**fields)
@@ -441,7 +461,8 @@ def edit_product(product_id):
         return jsonify({"ok": False}), 404
     body = request.get_json(silent=True) or {}
     fields, error, field = clean_product(body.get("name"), body.get("price"), body.get("unit"),
-                                         body.get("stock"), body.get("low_at"))
+                                         body.get("stock"), body.get("low_at"), body.get("returnable"),
+                                         body.get("deposit"))
     if error:
         return core.bad_request(error, field)
     if "active" in body:
@@ -530,6 +551,7 @@ def list_orders():
             "minutes": round((o.delivered_at - o.created_at) / 60)
                        if o.delivered_at and o.created_at else None,
             "has_proof": bool(o.proof),       # 📷 is there a delivery photo?
+            "buckets": buckets.stop_info(o) if o.status == OrderStatus.PENDING else None,
             "rating": o.rating,               # ⭐ customer rating, if any
             "price": o.price,                 # order total in yuan (None = not set)
             "pay_method": o.pay_method or "",

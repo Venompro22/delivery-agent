@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS shop_settings (
 """
 
 DEFAULTS = {"delivery_fee": 0.0, "free_over": 0.0, "min_order": 0.0,
-            "max_km": 0.0}             # max delivery distance from the shop for /shop guests; 0 = no limit
+            "max_km": 0.0,             # max delivery distance from the shop for /shop guests; 0 = no limit
+            "bucket_alert": 5.0}       # Telegram when a customer holds more empty buckets than this
 FLAGS = {"accepting": True}            # the public /shop page takes orders
 TEXTS = {"closed_message": ""}         # shown on /shop when it doesn't
 POINT = ("shop_lat", "shop_lng")       # fixed shop location (GCJ-02, like the map) for max_km; None = not set

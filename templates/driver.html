@@ -17,6 +17,8 @@
   <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css?v={{ asset_v }}"/>
   <link rel="stylesheet" href="/static/css/me-pro.css?v={{ asset_v }}"/>
   <link rel="stylesheet" href="/static/css/driver-pro.css?v={{ asset_v }}"/>
+  <link rel="stylesheet" href="/static/css/ui.css?v={{ asset_v }}"/>
+  <script src="/static/ui.js?v={{ asset_v }}" defer></script>
 </head>
 <body>
   <div id="map"></div>
@@ -65,6 +67,8 @@
     try { lang = localStorage.getItem('lang') || (navigator.language.startsWith('zh') ? 'zh' : 'en'); } catch (e) {}
     const T = {
       en: { next: 'Next stop', delivered: 'Delivered', navigate: 'Navigate', call: 'Call', photo: 'Photo',
+            empties: (n, held) => `Empty buckets collected? (${n} out now, they had ${held})`,
+            depositPaid: amount => `Deposit paid ¥${amount} (first time)`, notYet: 'Not yet',
             eta: 'ETA', promised: 'promised', late: 'LATE', arrived: "You've arrived", noStops: 'No more stops',
             great: 'Great job!', upNext: 'Up next', newOrders: n => n === 1 ? '1 new order' : `${n} new orders`,
             gpsOn: 'GPS on', gpsOff: 'Start GPS', gpsHttps: 'GPS needs a secure (HTTPS) connection',
@@ -78,6 +82,8 @@
             dash: 'Dashboard', pw: 'Password', out: 'Log out', other: '中文', you: 'You',
             pay: { cash: 'Cash', wechat: 'WeChat', alipay: 'Alipay' } },
       zh: { next: '下一站', delivered: '已送达', navigate: '导航', call: '打电话', photo: '拍照',
+            empties: (n, held) => `收回几个空桶？（这次送 ${n} 个，之前有 ${held} 个）`,
+            depositPaid: amount => `已收押金 ¥${amount}（第一次）`, notYet: '先不送',
             eta: '预计', promised: '承诺', late: '超时', arrived: '你到啦', noStops: '今天送完啦',
             great: '辛苦啦！', upNext: '接下来', newOrders: n => `${n} 个新订单`,
             gpsOn: '定位已开', gpsOff: '开启定位', gpsHttps: '定位需要 HTTPS 安全连接',
@@ -281,10 +287,25 @@
       $('new-banner').hidden = true;
     };
 
+    // 🪣 Returnable items: how many empties came back (0..N) and, the first time, the deposit. null = cancelled.
+    async function bucketAnswer(s) {
+      const b = s.buckets;
+      if (!b) return {};
+      const labels = Array.from({ length: b.max_empties + 1 }, (_, i) => String(i));
+      const pick = await ui.choose(T.empties(b.qty, b.held), labels,
+        { cancel: T.notYet, check: b.first && b.deposit > 0 ? { label: T.depositPaid(b.deposit), checked: false } : null });
+      if (!pick) return null;
+      return { empties: pick.index, ...(pick.checked ? { deposit: b.deposit } : {}) };
+    }
+    const deliverCall = (s, body) => api(`/api/orders/${s.id}/deliver`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
     async function deliver() {
       if (!current) return;
       const s = current;
-      await api(`/api/orders/${s.id}/deliver`, { method: 'POST' });
+      const body = await bucketAnswer(s);
+      if (body === null) return;
+      await deliverCall(s, body);
       if (navigator.vibrate) navigator.vibrate(80);
       toast(T.deliveredToast(s.name));
       load(); loadDay();
@@ -293,7 +314,9 @@
       if (!current || !input.files[0]) return;
       const s = current, photo = input.files[0];
       input.value = '';
-      await api(`/api/orders/${s.id}/deliver`, { method: 'POST' });     // the photo needs a delivered order
+      const body = await bucketAnswer(s);
+      if (body === null) return;
+      await deliverCall(s, body);                                          // the photo needs a delivered order
       const form = new FormData();
       form.append('photo', photo);
       let ok = false;

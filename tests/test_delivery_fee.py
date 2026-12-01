@@ -14,7 +14,8 @@ def set_rules(client, **rules):
 def test_defaults_are_zero(client):
     login(client, "owner-pass")
     assert client.get("/api/settings/shop").get_json() == {"delivery_fee": 0, "free_over": 0, "min_order": 0,
-                                                           "max_km": 0, "accepting": True, "closed_message": "",
+                                                           "max_km": 0, "bucket_alert": 5,
+                                                           "accepting": True, "closed_message": "",
                                                            "shop_lat": None, "shop_lng": None}
 
 

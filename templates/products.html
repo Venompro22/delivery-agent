@@ -48,6 +48,11 @@
         <input id="p-stock" placeholder="Stock (empty = not tracked)" inputmode="numeric" autocomplete="off"/>
         <input id="p-low_at" placeholder="Low-stock alert at (default 5)" inputmode="numeric" autocomplete="off"/>
       </div>
+      <div class="coords" style="display:flex; gap:8px; align-items:center">
+        <label class="meta" style="display:flex; gap:6px; align-items:center; flex:1">
+          <input id="p-returnable" type="checkbox" style="width:auto; margin:0"/> Returnable (empty bucket comes back)</label>
+        <input id="p-deposit" placeholder="Deposit ¥ (optional)" inputmode="decimal" autocomplete="off" style="flex:1"/>
+      </div>
       <div id="p-error" class="meta" style="color:var(--danger); min-height:16px"></div>
       <button class="btn" style="width:100%; padding:11px; font-size:14px" onclick="addProduct()">Add product</button>
     </div>
@@ -61,6 +66,7 @@
       </div>
       <div style="display:flex; gap:8px; margin-top:8px">
         <label class="meta" style="flex:1">Max delivery distance km (empty = no limit)<input id="s-km" inputmode="decimal" autocomplete="off"/></label>
+        <label class="meta" style="flex:1">Bucket alert when a customer holds more than<input id="s-buckets" inputmode="numeric" autocomplete="off"/></label>
       </div>
       <div class="meta" style="margin-top:10px"><b>Shop location</b> (the max distance is measured from here)</div>
       <div id="s-where-hint" class="meta" style="color:var(--warn, #f59e0b)" hidden>Set your shop location. Until then the distance is measured from the default driver start.</div>
@@ -109,6 +115,10 @@
       <input id="pe-stock" inputmode="numeric" autocomplete="off"/>
       <label for="pe-low_at">Low-stock alert at</label>
       <input id="pe-low_at" inputmode="numeric" autocomplete="off"/>
+      <label style="display:flex; gap:6px; align-items:center"><input id="pe-returnable" type="checkbox" style="width:auto; margin:0"/>
+        Returnable (empty bucket comes back)</label>
+      <label for="pe-deposit">Deposit ¥ (optional)</label>
+      <input id="pe-deposit" inputmode="decimal" autocomplete="off"/>
       <div id="pe-error" class="dlg-error" role="alert" hidden></div>
       <div class="dlg-actions">
         <button type="button" class="btn" id="pe-cancel">Cancel</button>
@@ -210,6 +220,8 @@
         unit: document.getElementById('p-unit').value.trim(),
         stock: document.getElementById('p-stock').value.trim(),
         low_at: document.getElementById('p-low_at').value.trim(),
+        returnable: document.getElementById('p-returnable').checked,
+        deposit: document.getElementById('p-deposit').value.trim(),
       };
       if (!body.name || !body.price) { err.textContent = 'Name and price are required.'; return; }
       const res = await fetch('/api/products', {
@@ -220,7 +232,8 @@
         if (!(data.field && fieldError(document.getElementById('p-' + data.field), data.error))) err.textContent = data.error || 'Could not add';
         return;
       }
-      ['p-name', 'p-price', 'p-unit', 'p-stock', 'p-low_at'].forEach(id => document.getElementById(id).value = '');
+      ['p-name', 'p-price', 'p-unit', 'p-stock', 'p-low_at', 'p-deposit'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('p-returnable').checked = false;
       document.getElementById('p-name').focus();
       load();
     }
@@ -241,6 +254,8 @@
       document.getElementById('pe-stock').value = p.stock ?? '';
       document.getElementById('pe-stock').dataset.was = p.stock ?? '';     // what the owner saw
       document.getElementById('pe-low_at').value = p.low_at ?? 5;
+      document.getElementById('pe-returnable').checked = !!p.returnable;
+      document.getElementById('pe-deposit').value = p.deposit ?? '';
       prodForm.querySelectorAll('.field-err').forEach(el => el.remove());
       prodForm.querySelectorAll('.invalid').forEach(el => el.classList.remove('invalid'));
       prodErr.hidden = true;
@@ -257,6 +272,8 @@
         price: document.getElementById('pe-price').value.trim(),
         unit: document.getElementById('pe-unit').value.trim(),
         low_at: document.getElementById('pe-low_at').value.trim(),
+        returnable: document.getElementById('pe-returnable').checked,
+        deposit: document.getElementById('pe-deposit').value.trim(),
       };
       // Stock only when the owner changed it, checked against the value they saw: saving a new price
       // never writes back an old stock (a delivery may have changed it since the page loaded)
@@ -303,6 +320,7 @@
       document.getElementById('s-free').value = s.free_over;
       document.getElementById('s-min').value = s.min_order;
       document.getElementById('s-km').value = s.max_km || '';
+      document.getElementById('s-buckets').value = s.bucket_alert;
       document.getElementById('s-open').checked = s.accepting;
       document.getElementById('s-closed').value = s.closed_message || '';
       document.getElementById('s-lat').value = s.shop_lat ?? '';
@@ -363,6 +381,7 @@
         free_over: document.getElementById('s-free').value,
         min_order: document.getElementById('s-min').value,
         max_km: document.getElementById('s-km').value,
+        bucket_alert: document.getElementById('s-buckets').value,
         accepting: document.getElementById('s-open').checked,
         closed_message: document.getElementById('s-closed').value,
         shop_lat: document.getElementById('s-lat').value,

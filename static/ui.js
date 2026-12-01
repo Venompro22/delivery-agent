@@ -97,6 +97,38 @@ window.ui = (() => {
     });
   }
 
+  // Quick choice: one button per label (e.g. 0..N buckets) and an optional checkbox under them.
+  // Resolves {index, checked} for the button pressed, or null on Cancel / Esc.
+  function choose(msg, labels, {cancel = 'Cancel', check = null} = {}) {
+    return modal((dlg, close) => {
+      dlg.append(make('p', 'ui-msg', msg));
+      const grid = make('div', 'ui-choices');
+      let box = null;
+      if (check) {
+        const lab = make('label', 'ui-check');
+        box = make('input');
+        box.type = 'checkbox';
+        box.checked = !!check.checked;
+        lab.append(box, document.createTextNode(' ' + check.label));
+        dlg.append(lab);
+      }
+      labels.forEach((label, i) => {
+        const b = make('button', 'ui-btn ui-choice', label);
+        b.type = 'button';
+        b.onclick = () => close({index: i, checked: box ? box.checked : false});
+        grid.append(b);
+      });
+      dlg.append(grid);
+      const row = make('div', 'ui-actions');
+      const no = make('button', 'ui-btn', cancel);
+      no.type = 'button';
+      no.onclick = () => close(null);
+      row.append(no);
+      dlg.append(row);
+      setTimeout(() => grid.firstChild && grid.firstChild.focus(), 0);
+    });
+  }
+
   // Read-only lines under a title (e.g. a product's stock history), with a Close button
   function list(title, lines, {empty = 'Nothing yet', closeLabel = 'Close'} = {}) {
     return modal((dlg, close) => {
@@ -121,5 +153,5 @@ window.ui = (() => {
     catch (e) { await show(title, text); }
   }
 
-  return {toast, confirm: confirmBox, show, copy, ask, list};
+  return {toast, confirm: confirmBox, show, copy, ask, list, choose};
 })();

@@ -232,6 +232,17 @@ class UserStore:
         finally:
             con.close()
 
+    def order_owner(self, order_id: str) -> Optional[str]:
+        """The customer account an order belongs to (the first one linked), or None."""
+        con = self._connect()
+        try:
+            self._customer_orders_table(con)
+            row = con.execute("SELECT user_id FROM customer_orders WHERE order_id = ? ORDER BY added_at LIMIT 1",
+                              (order_id,)).fetchone()
+        finally:
+            con.close()
+        return row[0] if row else None
+
     def customer_order_ids(self, user_id: str) -> List[str]:
         con = self._connect()
         try:

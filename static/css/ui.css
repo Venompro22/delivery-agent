@@ -30,3 +30,9 @@
 /* ui.list: a scrollable list of lines (stock history) */
 .ui-list { max-height: 55vh; overflow-y: auto; margin: 8px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ui-row { padding: 6px 0; border-bottom: 1px solid rgba(127, 127, 127, .18); }
+
+/* ui.choose: a grid of quick answers (0..N empty buckets) */
+.ui-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 8px; margin: 10px 0; }
+.ui-choice { min-height: 44px; font-size: 16px; font-weight: 600; }
+.ui-check { display: flex; align-items: center; gap: 6px; margin: 6px 0; font-size: 14px; }
+.ui-check input { width: auto; margin: 0; }

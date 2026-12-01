@@ -13,6 +13,7 @@ import numpy as np
 import os
 import owner_ai
 import re
+import buckets
 import shop_report
 import stock
 import subscriptions
@@ -47,8 +48,8 @@ def agent_message():
     # 💬 An owner question about the numbers ("今天收入多少?") is answered from the stats
     # GPS questions ("where is Ahmed") only for the real owner: demo visitors never see real drivers
     # "report" / "今日报告": today's shop report so far (real data: the real owner only, like GPS questions)
-    question = ((shop_report.answer(text) or subscriptions.answer(text) or gps_agent.answer(text)
-                 if core.current_role() == "owner" else None)
+    question = ((shop_report.answer(text) or subscriptions.answer(text) or buckets.answer(text)
+                 or gps_agent.answer(text) if core.current_role() == "owner" else None)
                 or stock.answer(text) or owner_ai.answer(text, core.stats_data, core.late_now))
     if question:
         return jsonify(question)

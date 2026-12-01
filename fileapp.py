@@ -680,6 +680,9 @@ import stock  # noqa: E402 - every order status change moves stock (store.STATUS
 import store as _store_module  # noqa: E402
 if stock.on_orders_changed not in _store_module.STATUS_HOOKS:
     _store_module.STATUS_HOOKS.append(stock.on_orders_changed)
+import buckets  # noqa: E402 - delivered orders with returnable items: empty buckets out (bucket_log)
+if buckets.on_orders_changed not in _store_module.STATUS_HOOKS:
+    _store_module.STATUS_HOOKS.append(buckets.on_orders_changed)
 
 
 from settings import SettingsStore  # noqa: E402
@@ -754,6 +757,7 @@ from routes.customer import (  # noqa: E402,F401
     restore_trails)
 import routes.shop  # noqa: E402,F401 - public /shop page for guest orders
 import routes.subscriptions  # noqa: E402,F401 - repeat orders
+import routes.buckets  # noqa: E402,F401 - empty buckets (押桶)
 
 # After a restart or deploy, rebuild the live trails from driver_points (tests call it themselves,
 # so they never read the real database).

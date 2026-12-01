@@ -42,7 +42,8 @@
       <button class="tab" data-f="pending">Pending</button>
       <button class="tab" data-f="delivered">Delivered</button>
       <button class="tab" data-f="today">Today</button>
-      {% if role == 'owner' %}<button class="tab" data-f="subs">Subscriptions</button>{% endif %}
+      {% if role == 'owner' %}<button class="tab" data-f="subs">Subscriptions</button>
+      <button class="tab" data-f="buckets">Buckets</button>{% endif %}
     </div>
     <input id="q" placeholder="Search by name, phone or note…"/>
 
@@ -133,8 +134,19 @@
     // ✓ Delivered from the list: asks first, because it takes stock and counts the revenue
     async function deliverOrder(id) {
       const o = orders.find(x => x.id === id);
-      if (!o || !await ui.confirm(`Mark ${o.name}'s order as delivered?`, {ok: 'Delivered', cancel: 'Not yet'})) return;
-      const res = await fetch(`/api/orders/${id}/deliver`, {method: 'POST'});
+      if (!o) return;
+      let body = {};
+      if (o.buckets) {          // 🪣 returnable items: the answer is the confirmation (0..N empties back)
+        const b = o.buckets;
+        const pick = await ui.choose(`Mark ${o.name}'s order as delivered. Empty buckets collected? ` +
+                                     `(${b.qty} out now, they had ${b.held})`,
+          Array.from({length: b.max_empties + 1}, (_, i) => String(i)),
+          {cancel: 'Not yet', check: b.first && b.deposit > 0 ? {label: `Deposit paid ¥${b.deposit} (first time)`} : null});
+        if (!pick) return;
+        body = {empties: pick.index, ...(pick.checked ? {deposit: b.deposit} : {})};
+      } else if (!await ui.confirm(`Mark ${o.name}'s order as delivered?`, {ok: 'Delivered', cancel: 'Not yet'})) return;
+      const res = await fetch(`/api/orders/${id}/deliver`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                                           body: JSON.stringify(body)});
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) { ui.toast(data.error || 'Could not mark delivered', 'error'); return; }
       ui.toast('Delivered ✓', 'ok');
@@ -211,7 +223,7 @@
     });
 
     function render() {
-      if (filter === 'subs') return;                    // the Subscriptions tab draws itself
+      if (filter === 'subs' || filter === 'buckets') return;   // these tabs draw themselves
       const q = document.getElementById('q').value.trim().toLowerCase();
       const shown = orders.filter(o => {
         if (filter === 'requested' && o.status !== 'requested') return false;
@@ -312,13 +324,52 @@
       if (date && await subSend(id, 'PUT', {next_date: date})) { ui.toast('Saved', 'ok'); loadSubs(); }
     }
 
+    // ---------- 🪣 Buckets tab (owner): who holds empty buckets, most first ----------
+    let holders = [];
+    async function loadBuckets() {
+      const res = await fetch('/api/buckets');
+      if (res.status === 401) { location.href = '/login'; return; }
+      const d = await res.json();
+      holders = d.ok ? d.holders : [];
+      document.getElementById('list').innerHTML = holders.map((h, i) => `
+        <div class="order">
+          <div class="row"><b>${esc(h.name)}</b>${h.phone && h.phone !== h.name ? `<span class="meta">${esc(h.phone)}</span>` : ''}
+            <span class="badge pending">${h.held} buckets</span></div>
+          <div class="meta">Deposit ¥${h.deposit}${h.last_delivery ? ' · last delivery ' +
+            new Date(h.last_delivery * 1000).toLocaleDateString() : ''}</div>
+          <div class="actions">
+            ${h.held > 0 ? `<button class="btn" onclick="bucketsReturned(${i})">Record returned</button>` : ''}
+            ${h.deposit > 0 ? `<button class="btn" onclick="depositRefunded(${i})">Deposit refunded</button>` : ''}
+          </div>
+        </div>`).join('') || '<div class="empty">Nobody holds buckets.</div>';
+    }
+    async function bucketPost(url, body) {
+      const res = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { ui.toast(d.error || 'Could not save', 'error'); return false; }
+      ui.toast('Saved', 'ok');
+      return true;
+    }
+    async function bucketsReturned(i) {
+      const h = holders[i];
+      const n = await ui.ask(`${h.name} returned how many empty buckets? (holds ${h.held})`,
+                             {ok: 'Save', inputmode: 'numeric', value: String(h.held)});
+      if (n && await bucketPost('/api/buckets/returned', {customer: h.key, n: n.trim()})) loadBuckets();
+    }
+    async function depositRefunded(i) {
+      const h = holders[i];
+      const amount = await ui.ask(`Deposit refunded to ${h.name}, ¥? (holds ¥${h.deposit})`,
+                                  {ok: 'Save', inputmode: 'decimal', value: String(h.deposit)});
+      if (amount && await bucketPost('/api/buckets/refund', {customer: h.key, amount: amount.trim()})) loadBuckets();
+    }
+
     document.getElementById('tabs').addEventListener('click', e => {
       const btn = e.target.closest('.tab');
       if (!btn) return;
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('on'));
       btn.classList.add('on');
       filter = btn.dataset.f;
-      if (filter === 'subs') loadSubs(); else render();
+      if (filter === 'subs') loadSubs(); else if (filter === 'buckets') loadBuckets(); else render();
     });
     document.getElementById('q').addEventListener('input', render);
     // /orders#requested opens straight on the customer requests

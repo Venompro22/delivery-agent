@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import time
 
+import buckets
 import fileapp as core
 import subscriptions
 from models import OrderStatus
@@ -102,6 +103,11 @@ def build(start: float, now: float, driver_lines=None) -> tuple[str, str] | None
                   f"new customers {n['new_customers']}")
         zh.append(f"📦 订单\n送达 {n['delivered']} · 取消 {n['cancelled']} · 进行中 {n['open']} · "
                   f"新顾客 {n['new_customers']}")
+
+    b = buckets.today(start, now)
+    if b["out"] or b["back"]:
+        en.append(f"🪣 Buckets: {b['out']} out, {b['back']} back today; {b['held']} held by customers in total")
+        zh.append(f"🪣 水桶：今天送出 {b['out']} 个，收回 {b['back']} 个；顾客手上共 {b['held']} 个")
 
     repeat = subscriptions.tomorrow(now)
     if repeat:

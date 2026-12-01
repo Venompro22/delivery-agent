@@ -32,6 +32,7 @@
   <main class="card" id="card" data-order="{{ order_id }}">
     <div class="icon"></div>
   </main>
+  <div class="powered" id="buckets-line" hidden></div>
   <!-- A guest's repeat order, managed with this signed link (shown only when there is one) -->
   <section class="card repeat" id="repeat" hidden></section>
   <div class="powered">Powered by 智送管家</div>
@@ -264,6 +265,18 @@
       if (!d.ok) { ui.toast(d.error || 'Error', 'error'); return; }
       ui.toast(action === 'cancel' ? R.gone : R.done, 'ok');
       loadRepeat();
+
+    // 🪣 Empty buckets this customer holds (signed link only)
+    (async () => {
+      let d;
+      try { d = await (await fetch(`/api/track/${encodeURIComponent(orderId)}/buckets?k=` +
+        encodeURIComponent(new URLSearchParams(location.search).get('k') || ''))).json(); } catch (e) { return; }
+      if (!d.ok || !d.shown) return;
+      const el = document.getElementById('buckets-line');
+      el.textContent = lang === 'en' ? `🪣 You have ${d.held} bucket${d.held === 1 ? '' : 's'} from the shop (deposit ¥${d.deposit})`
+                                     : `🪣 你手上有店里的 ${d.held} 个桶（押金 ¥${d.deposit}）`;
+      el.hidden = false;
+    })();
     }
     loadRepeat();
   </script>

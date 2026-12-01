@@ -38,6 +38,7 @@
   <section class="mp-sheet">
     <div class="mp-grip"></div>
     <h1 id="hello"></h1>
+    <div class="mp-hint" id="my-buckets" hidden></div>
     <div id="live"></div>
 
     <div class="mp-card" id="shop" hidden>
@@ -117,6 +118,7 @@
             nextOn: d => `next ${d}`, paused: 'Paused', skipped: 'next one skipped', pause: 'Pause', resume: 'Resume',
             skip: 'Skip next', unskip: 'Undo skip', stop: 'Cancel', stopAsk: 'Stop this repeat order for good?',
             keep: 'Keep it', rpDone: 'Repeat order saved',
+            buckets: (n, d) => `🪣 You have ${n} bucket${n === 1 ? '' : 's'} from the shop (deposit ¥${d})`,
             lastSeen: m => `Driver last seen ${m} min ago`, route: "Driver's route", noRoute: 'No route was recorded for this order',
             aiPh: 'Or just type it: 2 water to bldg 5 room 302', aiBtn: 'Read',
             aiGot: list => `Understood: ${list}. Check the cart below, then press Place order.`,
@@ -140,6 +142,7 @@
             nextOn: d => `下次 ${d}`, paused: '已暂停', skipped: '下次已跳过', pause: '暂停', resume: '恢复',
             skip: '跳过下次', unskip: '取消跳过', stop: '取消定期', stopAsk: '确定永久取消这个定期订单吗？',
             keep: '保留', rpDone: '定期订单已保存',
+            buckets: (n, d) => `🪣 你手上有店里的 ${n} 个桶（押金 ¥${d}）`,
             lastSeen: m => `司机位置 ${m} 分钟前更新`, route: '配送路线', noRoute: '这个订单没有记录配送路线',
             aiPh: '或者直接打字：两桶水送到5号楼302', aiBtn: '识别',
             aiGot: list => `识别到：${list}。请核对下面的购物车，再点下单。`,
@@ -498,7 +501,14 @@
       if (d.ok) { input.value = ''; loadLive(); loadOrders(); }
     };
 
-    loadMenu(); loadOrders(); loadLive(); loadSubs();
+    // 🪣 "You have N buckets from the shop (deposit ¥X)"
+    async function loadBuckets() {
+      let d;
+      try { d = await (await fetch('/api/me/buckets')).json(); } catch (e) { return; }
+      $('my-buckets').hidden = !(d.ok && (d.held > 0 || d.deposit > 0));
+      if (d.ok) $('my-buckets').textContent = T.buckets(d.held, d.deposit);
+    }
+    loadMenu(); loadOrders(); loadLive(); loadSubs(); loadBuckets();
     setInterval(() => { if (!document.hidden) loadLive(); }, 8000);
     setInterval(() => { if (!document.hidden) loadOrders(); }, 30000);
   </script>
