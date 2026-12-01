@@ -271,3 +271,28 @@ def test_demo_never_writes_the_real_ledger(client, shop):
     fileapp._mark_delivered(o)
     fileapp.store.save()
     assert buckets.holders() == [] and buckets.today(0, time.time()) == {"out": 0, "back": 0, "held": 0}
+
+
+# ---------- empties said in the AI / Telegram deliver command ----------
+
+def test_empties_in_the_deliver_command():
+    import owner_ai
+    assert owner_ai.empties_in("mark Karim delivered 2 empties") == 2
+    assert owner_ai.empties_in("Karim 送达 收回3个空桶") == 3
+    assert owner_ai.empties_in("Karim 已送达 1个空桶") == 1
+    assert owner_ai.empties_in("mark Karim delivered") is None
+
+
+def test_ai_deliver_records_the_empties(client, shop):
+    oid = guest_order(client, shop, qty=3)
+    r = client.post("/api/agent", json={"text": "mark Karim delivered 2 empties"}).get_json()
+    assert r["action"] == "preview" and "2 empty buckets collected" in r["summary"]
+    assert client.post("/api/agent/confirm", json={"token": r["token"]}).status_code == 200
+    assert fileapp.store.get(oid).status.value == "delivered"
+    assert held()["held"] == 1                                         # 3 out, 2 back
+
+
+def test_ai_deliver_without_a_number_gives_a_tip(client, shop):
+    guest_order(client, shop, qty=2)
+    r = client.post("/api/agent", json={"text": "mark Karim delivered"}).get_json()
+    assert r["action"] == "preview" and "2 empties" in r["summary"]

@@ -126,6 +126,13 @@ def owner_preview(text: str) -> dict | None:
         names["old"] = "-" if old is None else str(old)
         names["new"] = str((old or 0) + a["qty"])
     summary = owner_ai.describe(a, **names)
+    if a["kind"] == "deliver" and order is not None and buckets.returnables(order):
+        zh = a["lang"] == "zh"
+        if a.get("empties") is not None:
+            summary += f"（收回 {a['empties']} 个空桶）" if zh else f" (+ {a['empties']} empty buckets collected)"
+        else:
+            summary += ("\n提示：加上“收回2个空桶”可记录回收的空桶。" if zh
+                        else "\nTip: add \"2 empties\" to record the empty buckets collected.")
     return {"action": "preview", "kind": a["kind"], "lang": a["lang"], "by": a.get("by"),
             "summary": summary, "hint": owner_ai.CONFIRM_HINT[a["lang"]],
             "token": core.pending_actions().put({**a, "summary": summary})}
@@ -177,6 +184,8 @@ def run_owner_action(a: dict) -> tuple[bool, str]:
         elif kind == "deliver":
             if order.status != OrderStatus.PENDING:
                 return False, "order is not open"
+            if a.get("empties"):
+                buckets.record_at_delivery(order, int(a["empties"]), None, "owner")
             core._mark_delivered(order)
         elif kind == "paid":
             if a.get("method") not in core.PAY_METHODS:

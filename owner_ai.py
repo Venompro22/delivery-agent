@@ -193,6 +193,15 @@ ADD_PRODUCT = (r"添加产品|新增产品|新产品|加产品|上架|add (?:a )
 ASSIGN = r"分配|派给|交给|给司机|assign|give .+ to|3tih?\b|عطي|عطيه|عطيها"
 PAID = r"已付|付款|付了|收钱|收款|已收|\bpaid\b|khlas|khalass|خلص|تخلص"
 DELIVER = r"已送达|送达|已送到|送到了|\bdelivered\b|mark .*delivered|wsal|wslat|توصل|وصلات|وصل"
+# Empty buckets collected at the door, said in the deliver command: "2 empties", "收回2个空桶", "2个空桶"
+EMPTIES = re.compile(r"(\d+)\s*(?:empty buckets?|empties|empty\b)|(?:收回|回收|拿回)\s*(\d+)\s*个?(?:空桶|桶)?"
+                     r"|(\d+)\s*个?空桶", re.I)
+
+
+def empties_in(text: str):
+    """How many empties the deliver command says were collected, or None when it doesn't say."""
+    m = EMPTIES.search(text)
+    return int(next(g for g in m.groups() if g)) if m else None
 CANCEL = r"取消|\bcancel|lghi|ألغي|الغي|لغي|annul"
 PRICE = r"价格|价钱|改价|\bprice\b|taman|\btmn\b|ثمن|تمن|prix"
 
@@ -278,6 +287,8 @@ def parse_action(text: str, orders: list, drivers: list) -> dict | None:
         if not names:
             return {**action, "error": "driver not found"}
         action["driver_id"] = max(names, key=lambda d: len(d["name"]))["id"]
+    elif kind == "deliver" and empties_in(text) is not None:
+        action["empties"] = empties_in(text)
     elif kind == "paid":
         action["method"] = _pay_method(text)
     elif kind == "price":
