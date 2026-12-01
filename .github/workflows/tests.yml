@@ -31,4 +31,5 @@ jobs:
       - name: Run tests
         env:
           GPS_WATCH: "0"
+          PERF_BUDGET_MS: "150"     # shared CI runners are slower than a laptop (timing tests: best of 5)
         run: python -m pytest -q

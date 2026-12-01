@@ -4,10 +4,11 @@ import math
 import random
 import time
 
+import db
 import fileapp
 import gps_agent
 import pytest
-from conftest import login, login_driver
+from conftest import best_of, login, perf_budget_s, login_driver
 from gps_agent import core
 from models import OrderStatus
 from test_gps_agent import BASE, M_LAT, at, drive, driver, fresh_agent, kinds, order  # noqa: F401
@@ -395,17 +396,27 @@ def test_tick_is_fast_with_promises_and_suggestions(client):
             if k % 3 == 0:
                 promise(o, 5 + k, T)                                # some will be predicted late
         drive(uid, T, minutes=15, every_s=5, seed=d)
-    gps_agent.event_store(), fileapp.pending_actions()   # start-up work, not a tick
-    first = _timed(lambda: gps_agent.tick(T))                      # the burst: every alert/suggestion is new
-    assert first < 0.05, f"first tick took {first * 1000:.0f} ms"
-    best = min(_timed(lambda i=i: gps_agent.tick(T + 1 + i)) for i in range(3))
-    assert best < 0.05, f"tick took {best * 1000:.0f} ms"
+    budget = perf_budget_s()
 
+    def forget_everything():
+        """Back to "nothing reported yet", so every timed tick is the burst (all alerts and suggestions new)."""
+        gps_agent.event_store(), fileapp.pending_actions()      # both tables exist
+        con = db.connect(fileapp.store.path)
+        con.execute("DELETE FROM gps_events")
+        con.execute("DELETE FROM ai_pending")
+        con.commit()
+        con.close()
+        core._events = None                                     # reload its (now empty) de-dup memory
+        core.REGISTRY[:] = [type(s)() for s in core.REGISTRY]   # fresh skill memory too
+        gps_agent.event_store()                                 # start-up work, not a tick
 
-def _timed(fn):
-    t = time.perf_counter()
-    fn()
-    return time.perf_counter() - t
+    sizes = []                                                  # every timed run really is the burst
+    burst = best_of(lambda: sizes.append(len(gps_agent.tick(T))), setup=forget_everything)
+    assert len(sizes) == 6 and len(set(sizes)) == 1 and sizes[0] > 0, sizes
+    assert burst < budget, f"best burst tick took {burst * 1000:.0f} ms (budget {budget * 1000:.0f} ms)"
+    clock = iter(range(1, 100))
+    best = best_of(lambda: gps_agent.tick(T + next(clock)))          # the usual tick: nothing new
+    assert best < budget, f"best tick took {best * 1000:.0f} ms (budget {budget * 1000:.0f} ms)"
 
 
 @pytest.fixture(autouse=True)

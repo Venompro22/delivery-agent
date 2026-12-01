@@ -7,7 +7,7 @@ import time
 import fileapp
 import gps_agent
 import pytest
-from conftest import login, login_driver
+from conftest import best_of, login, perf_budget_s, login_driver
 from gps_agent import core
 from models import Order
 
@@ -197,15 +197,8 @@ def test_tick_is_fast_for_20_drivers_and_200_orders(client):
         for k in range(10):
             order(uid, north_m=500 + 300 * k, east_m=200 * d, name=f"C{d}-{k}", phone=f"1381234{d:02d}{k:02d}")
         drive(uid, T, minutes=15, every_s=5, seed=d)
-    gps_agent.tick(T)                                              # warm up (imports, tables)
-    best = min(_timed(lambda: gps_agent.tick(T + 1)) for _ in range(3))
-    assert best < 0.05, f"tick took {best * 1000:.0f} ms"
-
-
-def _timed(fn):
-    t = time.perf_counter()
-    fn()
-    return time.perf_counter() - t
+    best = best_of(lambda: gps_agent.tick(T + 1))
+    assert best < perf_budget_s(), f"best tick took {best * 1000:.0f} ms (budget {perf_budget_s() * 1000:.0f} ms)"
 
 
 def test_alert_text_never_has_phone_or_address(client):

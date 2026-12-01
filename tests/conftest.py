@@ -107,3 +107,26 @@ def _test_clock(monkeypatch):
 def midday(monkeypatch):
     """12:00 today: GPS points laid "15 min ago" and orders "delivered this morning" are always today."""
     return set_clock(monkeypatch, 12)
+
+
+# ---------- Timing assertions that never flake ----------
+def perf_budget_s() -> float:
+    """The time budget of a timing test: PERF_BUDGET_MS (default 50 ms; CI sets more, its runners are slower)."""
+    return float(os.environ.get("PERF_BUDGET_MS", "50")) / 1000
+
+
+def best_of(fn, runs: int = 5, setup=None) -> float:
+    """Seconds of the fastest of `runs` calls after one untimed warm-up call. The minimum is what the
+    code costs; slower runs are the machine doing something else (a busy laptop, a shared CI runner).
+    setup() runs before every call, untimed (e.g. to rebuild the state the call consumes)."""
+    if setup:
+        setup()
+    fn()                                              # warm-up: imports, caches, first table touches
+    best = float("inf")
+    for _ in range(runs):
+        if setup:
+            setup()
+        t = _time.perf_counter()
+        fn()
+        best = min(best, _time.perf_counter() - t)
+    return best
