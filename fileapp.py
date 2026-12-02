@@ -534,6 +534,9 @@ CUSTOMER_ALLOWED = ("/me", "/try/", "/api/me/", "/api/products", "/track/", "/ap
 @app.before_request
 def customer_guard():
     """🛡️ Customers only reach their own pages. Every driver/owner page and API is closed to them."""
+    if request.path == "/shop" and (session.get("role") == "viewer" or session.get("demo")):
+        session.clear()          # a demo visitor opening the real shop leaves the demo: real orders, not demo ones
+        return None
     if session.get("role") != "customer":
         return None
     if request.path.startswith(CUSTOMER_ALLOWED):

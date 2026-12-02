@@ -253,3 +253,21 @@ def test_products_page_has_the_shop_location_map(client):
     assert "scrollWheelZoom: false" in html and "dragging: !L.Browser.mobile" in html  # no scroll hijack
     assert "webrd0{s}.is.autonavi.com" in html and "World_Light_Gray_Base" in html     # dashboard tiles
     assert 'id="s-lat"' in html and 'id="s-lng"' in html                               # typed fallback kept
+
+
+def test_demo_visitor_opening_the_shop_leaves_the_demo(client):
+    """A demo customer (or demo viewer) who opens /shop gets the real shop, not /me of the demo."""
+    for entry in ("/try/customer", "/try/driver"):
+        client.get(entry)
+        r = client.get("/shop")
+        assert r.status_code == 200 and "shop" in r.get_data(as_text=True).lower()
+        with client.session_transaction() as sess:
+            assert not sess.get("demo") and sess.get("role") is None
+
+
+def test_real_customer_still_goes_to_their_page(client):
+    client.post("/signup", data={"role": "customer", "phone": "13900000077", "name": "Kehu",
+                                 "password": "Str0ng!Pass2026"})
+    client.post("/login", data={"phone": "13900000077", "password": "Str0ng!Pass2026"})
+    r = client.get("/shop")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/me")
