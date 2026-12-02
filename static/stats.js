@@ -213,20 +213,48 @@
       list.append(row);
     }
   }
-  document.getElementById('exp-add').onclick = async () => {
-    const keys = Object.keys(CATS);
-    const pick = await ui.choose('Expense category', keys.map(k => CATS[k]), {cancel: 'Cancel'});
-    if (!pick) return;
-    const amount = await ui.ask(`${CATS[keys[pick.index]]}: amount ¥`, {ok: 'Next', inputmode: 'decimal'});
-    if (!amount) return;
-    const note = await ui.ask('Note (optional)', {ok: 'Save'});
-    if (note === null) return;
-    const res = await fetch('/api/expenses', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({category: keys[pick.index], amount: amount.trim(), note: note.trim()})});
-    const d = await res.json().catch(() => ({}));
-    if (!res.ok) { ui.toast(d.error || 'Could not save', 'error'); return; }
-    ui.toast('Saved', 'ok');
-    loadExpenses(); loadProfit();
+  // ➕ Add expense: category, amount, date (today by default) and note in one dialog
+  const expDlg = document.getElementById('exp-dlg');
+  const expForm = document.getElementById('exp-form');
+  const catSel = document.getElementById('exp-category');
+  for (const [k, label] of Object.entries(CATS)) catSel.append(new Option(label, k));
+  const todayIso = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
+  document.getElementById('exp-add').onclick = () => {
+    expForm.reset();
+    expForm.querySelectorAll('.field-err').forEach(el => el.remove());
+    expForm.querySelectorAll('.invalid').forEach(el => el.classList.remove('invalid'));
+    document.getElementById('exp-day').value = todayIso();
+    expDlg.showModal();
+    document.getElementById('exp-amount').focus();
+  };
+  document.getElementById('exp-cancel').onclick = () => expDlg.close();
+  expDlg.addEventListener('click', e => { if (e.target === expDlg) expDlg.close(); });
+  expForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const save = document.getElementById('exp-save');
+    save.disabled = true;
+    try {
+      const res = await fetch('/api/expenses', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({category: catSel.value, amount: document.getElementById('exp-amount').value.trim(),
+                              day: document.getElementById('exp-day').value,
+                              note: document.getElementById('exp-note').value.trim()})});
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const input = d.field && document.getElementById('exp-' + d.field);
+        if (!(input && fieldError(input, d.error))) ui.toast(d.error || 'Could not save', 'error');
+        return;
+      }
+      expDlg.close();
+      ui.toast('Saved', 'ok');
+      loadExpenses(); loadProfit();
+    } catch (err) {
+      ui.toast('Network problem, try again', 'error');
+    } finally {
+      save.disabled = false;
+    }
+  });
   loadProfit(); loadExpenses();
 })();

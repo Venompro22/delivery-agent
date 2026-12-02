@@ -201,3 +201,21 @@ def test_a_redelivery_keeps_the_first_cost(client, shop):
     fileapp._mark_delivered(o)                                                    # delivered again
     fileapp.store.save()
     assert json.loads(o.items)[0]["cost"] == 10 and today()["goods"] == 20
+
+
+def test_stats_page_has_the_one_step_expense_dialog(client):
+    from conftest import login
+    login(client, "owner-pass")
+    html = client.get("/stats").get_data(as_text=True)
+    assert 'id="exp-dlg"' in html and 'id="exp-day"' in html and 'id="exp-category"' in html
+
+
+def test_expense_on_another_day_and_field_errors(client):
+    from conftest import login
+    login(client, "owner-pass")
+    r = client.post("/api/expenses", json={"category": "fuel", "amount": "50", "day": "2026-11-01"})
+    assert r.status_code == 200
+    r = client.post("/api/expenses", json={"category": "fuel", "amount": "abc"})
+    assert r.status_code == 400 and r.get_json()["field"] == "amount"
+    r = client.post("/api/expenses", json={"category": "fuel", "amount": "5", "day": "01/11/2026"})
+    assert r.status_code == 400 and r.get_json()["field"] == "day"

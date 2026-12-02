@@ -44,7 +44,7 @@
     "All orders": "全部订单", "Dashboard": "调度台", "Total": "总数", "Pending": "待配送",
     "Today:": "今天：", "Today": "今天", "All": "全部", "avg": "平均", "min per order": "分钟/单",
     "Search by name, phone or note…": "按姓名、电话或备注搜索…", "Edit": "编辑",
-    "Edit order": "编辑订单", "✓ Delivered": "✓ 已送达", "Not yet": "还没", "Delivered ✓": "已送达 ✓",
+    "Edit order": "编辑订单", "Category": "类别", "Amount ¥": "金额 ¥", "Date": "日期", "✓ Delivered": "✓ 已送达", "Not yet": "还没", "Delivered ✓": "已送达 ✓",
     "Could not mark delivered": "标记送达失败", "Edit product": "编辑商品", "Product name": "商品名称", "Price ¥": "价格 ¥",
     "Unit (optional)": "单位（选填）", "OK": "确定", "Close": "关闭", "Copy": "复制", "Copied": "已复制",
     "Keep": "保留", "Cancel order": "取消订单", "Cancel this order?": "确定取消这个订单吗？",

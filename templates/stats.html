@@ -95,6 +95,24 @@
     <h2 class="section">Low stock</h2>
     <div id="low-stock" class="hint"></div>
   </div>
+  <!-- Add expense: one dialog with every field; server errors appear under their field -->
+  <dialog id="exp-dlg" class="ui-dlg exp-dlg" aria-labelledby="exp-title">
+    <form id="exp-form" method="dialog" novalidate>
+      <h3 class="ui-title" id="exp-title">Add expense</h3>
+      <label for="exp-category">Category</label>
+      <select id="exp-category"></select>
+      <label for="exp-amount">Amount ¥</label>
+      <input id="exp-amount" inputmode="decimal" autocomplete="off"/>
+      <label for="exp-day">Date</label>
+      <input id="exp-day" type="date"/>
+      <label for="exp-note">Note (optional)</label>
+      <input id="exp-note" maxlength="100" autocomplete="off"/>
+      <div class="ui-actions">
+        <button type="button" class="ui-btn" id="exp-cancel">Cancel</button>
+        <button type="submit" class="ui-btn ui-primary" id="exp-save">Save</button>
+      </div>
+    </form>
+  </dialog>
   <script src="/static/stats.js?v={{ asset_v }}"></script>
   <script src="/static/i18n.js?v={{ asset_v }}"></script>
   <script src="/static/pro.js?v={{ asset_v }}"></script>
