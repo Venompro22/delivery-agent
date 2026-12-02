@@ -10,6 +10,7 @@ import time
 
 import buckets
 import fileapp as core
+import profit
 import tickets
 import subscriptions
 from models import OrderStatus
@@ -82,6 +83,7 @@ def build(start: float, now: float, driver_lines=None) -> tuple[str, str] | None
     n = numbers(start, now)
     drv_en, drv_zh = driver_lines(start, now) if driver_lines else ([], [])
     t = tickets.sales(start, now)                  # a day with only a ticket sale still has a report
+    p = profit.compute(start, now)
     if not (n["delivered"] or n["cancelled"] or n["created"] or drv_en or t["sold"]):
         return None                                # nothing happened today: no report
     day = time.strftime("%Y-%m-%d", time.localtime(start))
@@ -105,6 +107,12 @@ def build(start: float, now: float, driver_lines=None) -> tuple[str, str] | None
                   f"new customers {n['new_customers']}")
         zh.append(f"📦 订单\n送达 {n['delivered']} · 取消 {n['cancelled']} · 进行中 {n['open']} · "
                   f"新顾客 {n['new_customers']}")
+
+    if p["revenue"] or p["expenses"]:
+        en.append(f"💰 Profit today: {yuan(p['profit'])} (revenue {yuan(p['revenue'])}, goods {yuan(p['goods'])}, "
+                  f"expenses {yuan(p['expenses'])})" + (" (some costs unknown)" if p["unknown"] else ""))
+        zh.append(f"💰 今日利润：{yuan(p['profit'])}（收入 {yuan(p['revenue'])}，货品成本 {yuan(p['goods'])}，"
+                  f"支出 {yuan(p['expenses'])}）" + ("（部分成本未知）" if p["unknown"] else ""))
 
     if t["sold"] or t["used"]:
         en.append(f"🎫 Tickets: sold {t['sold']} ({yuan(t['money'])}), used {t['used']} today; "

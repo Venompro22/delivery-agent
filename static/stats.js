@@ -156,3 +156,77 @@
     document.getElementById('k-eta-slow-sub').textContent = m.slowest.min_per_km + ' min per km';
   } catch (e) {}
 })();
+
+
+// 💰 Profit and expenses (owner only: the markup is only there for the owner)
+(function () {
+  if (!document.getElementById('profit-box')) return;
+  const yuan = n => '¥' + (Number.isInteger(n) ? n : Number(n).toFixed(2));
+  const CATS = {fuel: 'Fuel', rent: 'Rent', salary: 'Salary', bottles: 'Bottles', other: 'Other'};
+  let chart = null;
+  async function loadProfit() {
+    const d = await (await fetch('/api/profit')).json();
+    if (!d.ok) return;
+    for (const w of ['today', 'week', 'month']) {
+      const c = d[w];
+      document.getElementById(`k-profit-${w}`).textContent = yuan(c.profit);
+      document.getElementById(`k-profit-${w}-s`).textContent =
+        `revenue ${yuan(c.revenue)} · goods ${yuan(c.goods)} · expenses ${yuan(c.expenses)}`;
+    }
+    document.getElementById('k-margin').textContent = d.month.margin_pct === null ? '–' : d.month.margin_pct + '%';
+    const unknown = d.month.unknown;
+    const box = document.getElementById('cost-unknown');
+    box.hidden = !unknown.length;
+    box.textContent = unknown.length ? 'Cost unknown (not counted, margin not shown): ' +
+      unknown.map(u => `${u.name} ×${u.qty}`).join(', ') + '. Add a cost price on the Products page.' : '';
+    if (chart) chart.destroy();
+    chart = new Chart(document.getElementById('chart-profit'), {
+      type: 'line',
+      data: {labels: d.days.map(x => x.day), datasets: [
+        {label: 'Revenue', data: d.days.map(x => x.revenue), borderColor: '#3b82f6', tension: .25, pointRadius: 0},
+        {label: 'Profit', data: d.days.map(x => x.profit), borderColor: '#22c55e', tension: .25, pointRadius: 0}]},
+      options: {responsive: true, maintainAspectRatio: false, plugins: {legend: {display: true}}},
+    });
+  }
+  async function loadExpenses() {
+    const d = await (await fetch('/api/expenses')).json();
+    if (!d.ok) return;
+    document.getElementById('exp-total').textContent = yuan(d.total);
+    const list = document.getElementById('exp-list');
+    list.textContent = '';
+    if (!d.expenses.length) { list.textContent = 'No expenses this month.'; return; }
+    for (const e of d.expenses) {
+      const row = document.createElement('div');
+      row.className = 'stock-line';
+      row.textContent = `${e.day.slice(5)} · ${CATS[e.category] || e.category} · ${yuan(e.amount)}${e.note ? ' · ' + e.note : ''} `;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'btn';
+      del.style.cssText = 'width:auto; padding:2px 10px; margin-left:6px';
+      del.textContent = 'Delete';
+      del.onclick = async () => {
+        if (!await ui.confirm(`Delete ${CATS[e.category]} ${yuan(e.amount)} (${e.day})?`, {ok: 'Delete', danger: true})) return;
+        await fetch(`/api/expenses/${e.id}`, {method: 'DELETE'});
+        loadExpenses(); loadProfit();
+      };
+      row.append(del);
+      list.append(row);
+    }
+  }
+  document.getElementById('exp-add').onclick = async () => {
+    const keys = Object.keys(CATS);
+    const pick = await ui.choose('Expense category', keys.map(k => CATS[k]), {cancel: 'Cancel'});
+    if (!pick) return;
+    const amount = await ui.ask(`${CATS[keys[pick.index]]}: amount ¥`, {ok: 'Next', inputmode: 'decimal'});
+    if (!amount) return;
+    const note = await ui.ask('Note (optional)', {ok: 'Save'});
+    if (note === null) return;
+    const res = await fetch('/api/expenses', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({category: keys[pick.index], amount: amount.trim(), note: note.trim()})});
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { ui.toast(d.error || 'Could not save', 'error'); return; }
+    ui.toast('Saved', 'ok');
+    loadExpenses(); loadProfit();
+  };
+  loadProfit(); loadExpenses();
+})();

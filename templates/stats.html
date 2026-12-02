@@ -54,6 +54,23 @@
       <div class="kpi"><div class="l">Ticket sales today</div><div class="n" id="k-tickets">–</div><div class="s" id="k-tickets-week">water ticket packs sold</div></div>
     </div>
 
+    {% if role == 'owner' %}
+    <!-- 💰 Profit = revenue (orders + ticket sales) - cost of goods delivered - expenses -->
+    <div class="kpis kpis-money" id="profit-box">
+      <div class="kpi"><div class="l">Profit today</div><div class="n" id="k-profit-today">–</div><div class="s" id="k-profit-today-s"></div></div>
+      <div class="kpi"><div class="l">Profit this week</div><div class="n" id="k-profit-week">–</div><div class="s" id="k-profit-week-s"></div></div>
+      <div class="kpi"><div class="l">Profit this month</div><div class="n" id="k-profit-month">–</div><div class="s" id="k-profit-month-s"></div></div>
+      <div class="kpi"><div class="l">Gross margin</div><div class="n" id="k-margin">–</div><div class="s">this month, before expenses</div></div>
+    </div>
+    <div class="meta" id="cost-unknown" hidden></div>
+    <div class="charts">
+      <div class="chart"><h3>Revenue vs profit — last 30 days</h3><div class="chart-box"><canvas id="chart-profit"></canvas></div></div>
+      <div class="chart" id="expenses-card"><h3>Expenses this month <span id="exp-total"></span></h3>
+        <button type="button" class="btn" id="exp-add" style="width:auto; padding:6px 14px; margin-bottom:8px">Add expense</button>
+        <div id="exp-list" class="meta"></div></div>
+    </div>
+    {% endif %}
+
     <div class="kpis kpis-money" id="eta-brain" hidden>
       <div class="kpi"><div class="l">ETA brain</div><div class="n" id="k-eta-err">–</div><div class="s" id="k-eta-sub">average error</div></div>
       <div class="kpi"><div class="l">Learned from</div><div class="n" id="k-eta-legs">–</div><div class="s">delivery legs</div></div>

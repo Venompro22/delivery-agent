@@ -16,6 +16,7 @@ import re
 import buckets
 import shop_report
 import stock
+import profit
 import subscriptions
 import tickets
 import time
@@ -50,7 +51,8 @@ def agent_message():
     # GPS questions ("where is Ahmed") only for the real owner: demo visitors never see real drivers
     # "report" / "今日报告": today's shop report so far (real data: the real owner only, like GPS questions)
     question = ((shop_report.answer(text) or subscriptions.answer(text) or buckets.answer(text)
-                 or tickets.answer(text) or gps_agent.answer(text) if core.current_role() == "owner" else None)
+                 or tickets.answer(text) or profit.answer(text) or gps_agent.answer(text)
+                 if core.current_role() == "owner" else None)
                 or stock.answer(text) or owner_ai.answer(text, core.stats_data, core.late_now))
     if question:
         return jsonify(question)
@@ -109,6 +111,7 @@ def owner_preview(text: str) -> dict | None:
     open_drivers = [u for u in core.users.all() if u["status"] == "approved"]
     open_orders = [o for o in core.orders_for_request() if o.status != OrderStatus.CANCELLED]
     a = (stock.parse_restock(text) or subscriptions.parse_pause(text) or tickets.parse_sell(text)
+         or profit.parse_expense(text)
          or owner_ai.parse_action(text, open_orders, open_drivers))
     if not a or a.get("error"):
         return a
@@ -147,6 +150,12 @@ def run_owner_action(a: dict) -> tuple[bool, str]:
     kind = a.get("kind")
     if kind == "reroute":
         return _apply_reroute(a)
+    if kind == "expense_add":
+        values, error, _ = profit.clean_expense(a)
+        if error:
+            return False, error
+        profit.add_expense(values)
+        return True, owner_ai.DONE.get(a.get("lang"), owner_ai.DONE["en"]) + a.get("summary", "")
     if kind == "ticket_sell":
         ok, msg = tickets.sell(str(a.get("customer", "")), str(a.get("plan_id", "")), str(a.get("method", "")))
         if not ok:

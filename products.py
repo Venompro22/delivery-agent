@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS products (
     low_at     INTEGER NOT NULL DEFAULT 5,
     alert_level INTEGER NOT NULL DEFAULT 0,
     returnable INTEGER NOT NULL DEFAULT 0,
-    deposit    REAL
+    deposit    REAL,
+    cost       REAL
 )
 """
 # Added after the first release (databases made before stock tracking)
@@ -33,7 +34,8 @@ MIGRATIONS = (("stock", "INTEGER"),                                   # None = n
               ("low_at", "INTEGER NOT NULL DEFAULT 5"),               # low-stock alert threshold
               ("alert_level", "INTEGER NOT NULL DEFAULT 0"),          # 0 none, 1 low sent, 2 sold-out sent
               ("returnable", "INTEGER NOT NULL DEFAULT 0"),           # an empty bucket comes back (押桶)
-              ("deposit", "REAL"))                                    # its deposit (押金), yuan; None = none
+              ("deposit", "REAL"),                                    # its deposit (押金), yuan; None = none
+              ("cost", "REAL"))                                       # what the shop pays per unit; None = unknown
 
 # Every stock change, written in the same transaction as the change itself.
 LOG_SCHEMA = """
@@ -54,13 +56,13 @@ LOG_INDEX = "CREATE INDEX IF NOT EXISTS stock_log_product ON stock_log (product_
 REASONS = ("delivered", "undelivered", "restock", "adjust", "set", "created", "ai_restock")
 
 COLUMNS = ("id", "name", "price", "unit", "active", "created_at", "stock", "low_at", "alert_level", "returnable",
-           "deposit")
+           "deposit", "cost")
 MAX_NAME, MAX_UNIT, MAX_PRICE, MAX_STOCK = 60, 20, 100000, 1000000
 LOW_AT = 5
 
 
 def clean(name=None, price=None, unit=None, stock=None, low_at=None, returnable=None,
-          deposit=None) -> tuple[dict, str | None, str | None]:
+          deposit=None, cost=None) -> tuple[dict, str | None, str | None]:
     """Validate the fields that were given. Returns (fields, error message or None, the field it is about).
     stock: "" = not tracked (stored as None); low_at: "" = the default threshold."""
     import owner_ai
@@ -103,18 +105,20 @@ def clean(name=None, price=None, unit=None, stock=None, low_at=None, returnable=
         if not isinstance(returnable, bool):
             return {}, "returnable must be true or false", "returnable"
         out["returnable"] = returnable
-    if deposit is not None:
-        raw = str(deposit).strip()
+    for key, raw in (("deposit", deposit), ("cost", cost)):   # optional money: "" = none / unknown
+        if raw is None:
+            continue
+        raw = str(raw).strip()
         if raw == "":
-            out["deposit"] = None
-        else:
-            try:
-                value = round(float(raw), 2)
-            except ValueError:
-                return {}, "deposit must be a number", "deposit"
-            if not (0 <= value <= MAX_PRICE):
-                return {}, "deposit is out of range", "deposit"
-            out["deposit"] = value
+            out[key] = None
+            continue
+        try:
+            value = round(float(raw), 2)
+        except ValueError:
+            return {}, f"{key} must be a number", key
+        if not (0 <= value <= MAX_PRICE):            # also rejects nan and inf
+            return {}, f"{key} is out of range", key
+        out[key] = value
     return out, None, None
 
 
@@ -151,17 +155,18 @@ class ProductStore:
         return rows[0] if rows else None
 
     def create(self, name: str, price: float, unit: str = "", stock: int | None = None, low_at: int = LOW_AT,
-               who: str = "owner", returnable: bool = False, deposit: float | None = None) -> dict:
+               who: str = "owner", returnable: bool = False, deposit: float | None = None,
+               cost: float | None = None) -> dict:
         product = {"id": uuid.uuid4().hex[:8], "name": name, "price": price, "unit": unit,
                    "active": True, "created_at": time.time(), "stock": stock, "low_at": low_at, "alert_level": 0,
-                   "returnable": returnable, "deposit": deposit}
+                   "returnable": returnable, "deposit": deposit, "cost": cost}
         con = db.connect(self.path)
         try:
             with con:
                 con.execute("INSERT INTO products (id, name, price, unit, active, created_at, stock, low_at, "
-                            "alert_level, returnable, deposit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
+                            "alert_level, returnable, deposit, cost) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
                             (product["id"], name, price, unit, 1, product["created_at"], stock, low_at,
-                             1 if returnable else 0, deposit))
+                             1 if returnable else 0, deposit, cost))
                 if stock is not None:
                     _log(con, product["id"], stock, stock, "created", None, who)
         finally:
@@ -172,7 +177,7 @@ class ProductStore:
         """Change name / price / unit / active / low_at. Unknown keys are ignored.
         Stock never goes through here: move_stock / set_stock log every change."""
         allowed = {k: v for k, v in fields.items()
-                   if k in ("name", "price", "unit", "active", "low_at", "returnable", "deposit")}
+                   if k in ("name", "price", "unit", "active", "low_at", "returnable", "deposit", "cost")}
         for flag in ("active", "returnable"):
             if flag in allowed:
                 allowed[flag] = 1 if allowed[flag] else 0

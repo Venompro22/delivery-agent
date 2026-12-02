@@ -460,7 +460,8 @@ def add_product():
     body = request.get_json(silent=True) or {}
     fields, error, field = clean_product(body.get("name", ""), body.get("price", ""), body.get("unit", ""),
                                          body.get("stock", ""), body.get("low_at", ""),
-                                         body.get("returnable", False), body.get("deposit", ""))
+                                         body.get("returnable", False), body.get("deposit", ""),
+                                         body.get("cost", ""))
     if error:
         return core.bad_request(error, field)
     product = core.product_store().create(**fields)
@@ -476,7 +477,7 @@ def edit_product(product_id):
     body = request.get_json(silent=True) or {}
     fields, error, field = clean_product(body.get("name"), body.get("price"), body.get("unit"),
                                          body.get("stock"), body.get("low_at"), body.get("returnable"),
-                                         body.get("deposit"))
+                                         body.get("deposit"), body.get("cost"))
     if error:
         return core.bad_request(error, field)
     if "active" in body:

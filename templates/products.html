@@ -52,6 +52,7 @@
         <label class="meta" style="display:flex; gap:6px; align-items:center; flex:1">
           <input id="p-returnable" type="checkbox" style="width:auto; margin:0"/> Returnable (empty bucket comes back)</label>
         <input id="p-deposit" placeholder="Deposit ¥ (optional)" inputmode="decimal" autocomplete="off" style="flex:1"/>
+        <input id="p-cost" placeholder="Cost price ¥ (what you pay, optional)" inputmode="decimal" autocomplete="off" style="flex:1"/>
       </div>
       <div id="p-error" class="meta" style="color:var(--danger); min-height:16px"></div>
       <button class="btn" style="width:100%; padding:11px; font-size:14px" onclick="addProduct()">Add product</button>
@@ -131,6 +132,8 @@
         Returnable (empty bucket comes back)</label>
       <label for="pe-deposit">Deposit ¥ (optional)</label>
       <input id="pe-deposit" inputmode="decimal" autocomplete="off"/>
+      <label for="pe-cost">Cost price ¥ (what you pay per unit; empty = unknown)</label>
+      <input id="pe-cost" inputmode="decimal" autocomplete="off"/>
       <div id="pe-error" class="dlg-error" role="alert" hidden></div>
       <div class="dlg-actions">
         <button type="button" class="btn" id="pe-cancel">Cancel</button>
@@ -235,6 +238,7 @@
         low_at: document.getElementById('p-low_at').value.trim(),
         returnable: document.getElementById('p-returnable').checked,
         deposit: document.getElementById('p-deposit').value.trim(),
+        cost: document.getElementById('p-cost').value.trim(),
       };
       if (!body.name || !body.price) { err.textContent = 'Name and price are required.'; return; }
       const res = await fetch('/api/products', {
@@ -245,7 +249,7 @@
         if (!(data.field && fieldError(document.getElementById('p-' + data.field), data.error))) err.textContent = data.error || 'Could not add';
         return;
       }
-      ['p-name', 'p-price', 'p-unit', 'p-stock', 'p-low_at', 'p-deposit'].forEach(id => document.getElementById(id).value = '');
+      ['p-name', 'p-price', 'p-unit', 'p-stock', 'p-low_at', 'p-deposit', 'p-cost'].forEach(id => document.getElementById(id).value = '');
       document.getElementById('p-returnable').checked = false;
       document.getElementById('p-name').focus();
       load();
@@ -269,6 +273,7 @@
       document.getElementById('pe-low_at').value = p.low_at ?? 5;
       document.getElementById('pe-returnable').checked = !!p.returnable;
       document.getElementById('pe-deposit').value = p.deposit ?? '';
+      document.getElementById('pe-cost').value = p.cost ?? '';
       prodForm.querySelectorAll('.field-err').forEach(el => el.remove());
       prodForm.querySelectorAll('.invalid').forEach(el => el.classList.remove('invalid'));
       prodErr.hidden = true;
@@ -287,6 +292,7 @@
         low_at: document.getElementById('pe-low_at').value.trim(),
         returnable: document.getElementById('pe-returnable').checked,
         deposit: document.getElementById('pe-deposit').value.trim(),
+        cost: document.getElementById('pe-cost').value.trim(),
       };
       // Stock only when the owner changed it, checked against the value they saw: saving a new price
       // never writes back an old stock (a delivery may have changed it since the page loaded)
