@@ -98,6 +98,19 @@ def balance(customer: str) -> dict:
     return {"held": int(r[0]), "deposit": round(float(r[1]), 2)}
 
 
+def of_order(order_id: str) -> dict:
+    """{"delivered", "collected"} buckets on one order (its own ledger rows only)."""
+    con = _con()
+    try:
+        out_n, back_n = con.execute(
+            "SELECT COALESCE(SUM(CASE WHEN kind = 'out' THEN delta END), 0), "
+            "COALESCE(SUM(CASE WHEN kind = 'back' THEN -delta END), 0) FROM bucket_log WHERE order_id = ?",
+            (order_id,)).fetchone()
+    finally:
+        con.close()
+    return {"delivered": int(out_n), "collected": int(back_n)}
+
+
 def has_history(customer: str) -> bool:
     con = _con()
     try:

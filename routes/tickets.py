@@ -89,10 +89,10 @@ def my_tickets():
 
 @core.app.route("/api/track/<order_id>/tickets")
 def track_tickets(order_id):
-    """The same line on a guest's tracking page; needs the order's signed key."""
+    """The tracking page: how many tickets THIS order used. Never the phone number's balance (anyone can
+    order with someone else's phone); the balance is for the logged-in account (/me) and the owner."""
     given = request.args.get("k", "").encode()
     order = core.store.get(order_id)
     if not order or not hmac.compare_digest(given, core.track_key(order_id).encode()):
         return jsonify({"ok": False, "error": "not found"}), 404
-    key = tickets.customer_key(order)
-    return jsonify({"ok": True, "tickets": tickets.balance_view(key) if key else [], "used": order.tickets})
+    return jsonify({"ok": True, "used": order.tickets})

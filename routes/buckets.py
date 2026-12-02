@@ -20,15 +20,14 @@ def my_buckets():
 
 @core.app.route("/api/track/<order_id>/buckets")
 def track_buckets(order_id):
-    """The same line on a guest's tracking page; needs the order's signed key."""
+    """The tracking page: only what concerns THIS order (buckets delivered, empties collected on it).
+    Never a phone number's overall balance: anyone can place an order with someone else's phone.
+    The full balance is for the logged-in account (/me) and the owner."""
     given = request.args.get("k", "").encode()
     order = core.store.get(order_id)
     if not order or not hmac.compare_digest(given, core.track_key(order_id).encode()):
         return jsonify({"ok": False, "error": "not found"}), 404
-    key = buckets.customer_key(order)
-    if not key or not buckets.has_history(key):
-        return jsonify({"ok": True, "held": 0, "deposit": 0, "shown": False})
-    return jsonify({"ok": True, "shown": True, **buckets.balance(key)})
+    return jsonify({"ok": True, **buckets.of_order(order_id)})
 
 
 def _owner():

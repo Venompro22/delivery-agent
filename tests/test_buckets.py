@@ -161,13 +161,15 @@ def test_the_deliver_dialogs_get_the_question(client, shop):
 
 # ---------- balances ----------
 
-def test_customer_and_guest_see_their_balance(client, shop):
+def test_customer_sees_the_balance_a_guest_only_this_order(client, shop):
+    first = guest_order(client, shop, qty=3, phone="13800138000")
+    deliver(client, first, deposit=90)                                           # an earlier order: 3 held
     gid = guest_order(client, shop, qty=2, phone="13800138000")
-    deliver(client, gid, deposit=60)
+    deliver(client, gid, empties=1)
     client.post("/logout")
     key = fileapp.track_key(gid)
     d = client.get(f"/api/track/{gid}/buckets?k={key}").get_json()
-    assert d["shown"] and d["held"] == 2 and d["deposit"] == 60
+    assert d == {"ok": True, "delivered": 2, "collected": 1}                     # this order only, no balance
     assert client.get(f"/api/track/{gid}/buckets?k=wrong").status_code == 404
     assert "buckets-line" in client.get(f"/track/{gid}?k={key}").get_data(as_text=True)
     as_customer(client, "13900000001")

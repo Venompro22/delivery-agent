@@ -34,6 +34,7 @@
   </main>
   <div class="powered" id="buckets-line" hidden></div>
   <div class="powered" id="tickets-line" hidden></div>
+  <a class="powered" id="account-line" href="/signup">Create an account to see your water tickets and buckets / 注册账号查看水票和空桶</a>
   <!-- A guest's repeat order, managed with this signed link (shown only when there is one) -->
   <section class="card repeat" id="repeat" hidden></section>
   <div class="powered">Powered by 智送管家</div>
@@ -267,29 +268,27 @@
       ui.toast(action === 'cancel' ? R.gone : R.done, 'ok');
       loadRepeat();
 
-    // 🎫 Water tickets left (signed link only)
+    // 🎫🪣 What THIS order used (tickets) and delivered / collected (buckets). Never a balance: anyone can
+    // order with someone else's phone. The balance is on /me, for the logged-in account.
     (async () => {
-      let d;
-      try { d = await (await fetch(`/api/track/${encodeURIComponent(orderId)}/tickets?k=` +
-        encodeURIComponent(new URLSearchParams(location.search).get('k') || ''))).json(); } catch (e) { return; }
-      if (!d.ok || !(d.tickets.length || d.used)) return;
-      const el = document.getElementById('tickets-line');
-      el.textContent = [d.used ? (lang === 'en' ? `🎫 This order used ${d.used} ticket${d.used === 1 ? '' : 's'}` : `🎫 这单用了 ${d.used} 张水票`) : '']
-        .concat(d.tickets.map(t => lang === 'en' ? `🎫 水票: ${t.left} left (${t.product})` : `🎫 水票：还剩 ${t.left} 张（${t.product}）`))
-        .filter(Boolean).join(' · ');
-      el.hidden = false;
-    })();
-
-    // 🪣 Empty buckets this customer holds (signed link only)
-    (async () => {
-      let d;
-      try { d = await (await fetch(`/api/track/${encodeURIComponent(orderId)}/buckets?k=` +
-        encodeURIComponent(new URLSearchParams(location.search).get('k') || ''))).json(); } catch (e) { return; }
-      if (!d.ok || !d.shown) return;
-      const el = document.getElementById('buckets-line');
-      el.textContent = lang === 'en' ? `🪣 You have ${d.held} bucket${d.held === 1 ? '' : 's'} from the shop (deposit ¥${d.deposit})`
-                                     : `🪣 你手上有店里的 ${d.held} 个桶（押金 ¥${d.deposit}）`;
-      el.hidden = false;
+      const q = `?k=${encodeURIComponent(new URLSearchParams(location.search).get('k') || '')}`;
+      const base = `/api/track/${encodeURIComponent(orderId)}`;
+      let t, b;
+      try { [t, b] = await Promise.all([fetch(`${base}/tickets${q}`).then(r => r.json()),
+                                        fetch(`${base}/buckets${q}`).then(r => r.json())]); } catch (e) { return; }
+      if (t.ok && t.used) {
+        const el = document.getElementById('tickets-line');
+        el.textContent = lang === 'en' ? `🎫 This order used ${t.used} water ticket${t.used === 1 ? '' : 's'}`
+                                       : `🎫 这单用了 ${t.used} 张水票`;
+        el.hidden = false;
+      }
+      if (b.ok && (b.delivered || b.collected)) {
+        const el = document.getElementById('buckets-line');
+        el.textContent = lang === 'en'
+          ? `🪣 Buckets: ${b.delivered} delivered, ${b.collected} empty collected on this order`
+          : `🪣 水桶：这单送来 ${b.delivered} 个，收回 ${b.collected} 个空桶`;
+        el.hidden = false;
+      }
     })();
     }
     loadRepeat();

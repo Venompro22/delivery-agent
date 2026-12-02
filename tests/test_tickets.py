@@ -210,10 +210,14 @@ def test_customer_and_guest_see_their_tickets(client, shop):
     sell(client, shop)                                                           # a guest's tickets (by phone)
     client.post("/logout")
     r = guest(client, [{"id": shop["water"], "qty": 3}]).get_json()
-    assert r["tickets"] == 3                                                     # the confirmation: "uses 3 tickets"
+    assert "tickets" not in r                                                    # no balance hint at /shop
     key = fileapp.track_key(r["id"])
-    t = client.get(f"/api/track/{r['id']}/tickets?k={key}").get_json()
-    assert t["tickets"][0]["left"] == 10
+    assert client.get(f"/api/track/{r['id']}/tickets?k={key}").get_json() == {"ok": True, "used": 0}
+    login(client, "owner-pass")
+    client.post(f"/api/orders/{r['id']}/confirm")                               # accepted, then delivered
+    deliver(client, r["id"])
+    client.post("/logout")
+    assert client.get(f"/api/track/{r['id']}/tickets?k={key}").get_json() == {"ok": True, "used": 3}   # this order
     assert client.get(f"/api/track/{r['id']}/tickets?k=wrong").status_code == 404
     assert "tickets-line" in client.get(f"/track/{r['id']}?k={key}").get_data(as_text=True)
 
@@ -280,3 +284,31 @@ def test_demo_never_writes_the_ledger(client, shop):
     client.get("/demo?k=" + fileapp.demo_key())
     assert client.post("/api/tickets/sell", json={"phone": PHONE, "plan_id": shop["plan"],
                                                   "method": "cash"}).status_code == 403
+
+
+def test_an_order_with_someone_elses_phone_reveals_nothing(client, shop, monkeypatch):
+    """The victim (PHONE) holds 10 tickets and 3 buckets. A stranger orders with that phone: /shop and the
+    stranger's tracking link say nothing about the victim's tickets or buckets."""
+    import buckets
+    monkeypatch.setattr(buckets, "notify", lambda text: None)
+    login(client, "owner-pass")
+    client.put(f"/api/products/{shop['water']}", json={"returnable": True, "deposit": "30"})
+    sell(client, shop)
+    first = order(client, shop, 3)
+    login(client, "owner-pass")
+    client.post(f"/api/orders/{first}/paid", json={"method": "cash"})             # paid: the tickets stay at 10
+    deliver(client, first)
+    assert left() == {shop["water"]: 10} and buckets.balance(PHONE)["held"] == 3
+    client.post("/logout")
+    shop_reply = guest(client, [{"id": shop["water"], "qty": 1}], name="Stranger")
+    body = shop_reply.get_data(as_text=True)
+    assert shop_reply.status_code == 200 and "tickets" not in shop_reply.get_json()
+    oid, key = shop_reply.get_json()["id"], fileapp.track_key(shop_reply.get_json()["id"])
+    t = client.get(f"/api/track/{oid}/tickets?k={key}").get_json()
+    b = client.get(f"/api/track/{oid}/buckets?k={key}").get_json()
+    assert t == {"ok": True, "used": 0} and b == {"ok": True, "delivered": 0, "collected": 0}
+    for text in (body, str(t), str(b)):
+        assert "10" not in text.replace(oid, "") and "held" not in text and "left" not in text
+    page = client.get(f"/track/{oid}?k={key}").get_data(as_text=True)
+    assert "Create an account to see your water tickets and buckets / 注册账号查看水票和空桶" in page
+    assert "/api/me/" not in page
