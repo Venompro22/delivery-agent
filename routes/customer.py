@@ -210,7 +210,9 @@ def checked_cart(body: dict):
     return {"items": items, "total": total, "fee": fee, "lat": lat, "lng": lng, "address": address}, None
 
 
-def new_request(name: str, phone: str, cart: dict, demo: bool = False, repeat: bool = False) -> Order:
+def new_request(name: str, phone: str, cart: dict, demo: bool = False, repeat: bool = False,
+                slot: dict | None = None) -> Order:
+    import slots
     """Store a checked cart as an order the shop must Accept (REQUESTED), and ping the owner.
     A demo order is a PENDING demo order instead, and never pings anyone."""
     items, fee = cart["items"], cart["fee"]
@@ -220,10 +222,11 @@ def new_request(name: str, phone: str, cart: dict, demo: bool = False, repeat: b
     order = Order(customer_name=name, lat=cart["lat"], lng=cart["lng"], phone=phone,
                   note=((core.DEMO_TAG if demo else "") + f"{cart['address']} | {summary}")[:200],
                   price=round(cart["total"] + fee, 2), status=OrderStatus.PENDING if demo else OrderStatus.REQUESTED,
-                  items=json.dumps(items, ensure_ascii=False))
+                  items=json.dumps(items, ensure_ascii=False), **(slot or {}))
     core._store_add(order)
     if not demo:                                   # demo orders never ping the shop
-        core._notify_new_request(order, ("🔁 repeat order / 定期订单 · " if repeat else "") + summary)
+        prefix = "🔁 repeat order / 定期订单 · " if repeat else ""
+        core._notify_new_request(order, prefix + summary + slots.label(order))
     return order
 
 

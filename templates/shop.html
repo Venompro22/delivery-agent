@@ -61,6 +61,7 @@
         <input id="name" class="mp-input" maxlength="40" autocomplete="name"/>
         <input id="phone" class="mp-input" maxlength="11" inputmode="numeric" autocomplete="tel"/>
       </div>
+      <select id="slot" class="mp-input" style="display:none" aria-label="Delivery time"></select>
       <label class="sp-repeat"><input id="repeat" type="checkbox"/> <span id="t-repeat"></span></label>
       <div class="hp" aria-hidden="true"><label>Website <input id="website" tabindex="-1" autocomplete="off"/></label></div>
       <div class="mp-fee" id="fee-line"></div>
@@ -83,7 +84,8 @@
             needPin: '在地图上点一下送货位置', needAddr: '填一下楼号和房间号', here: '送到这里', me: '你在这',
             done: '下单成功！', keep: '商家确认后马上配送。保存这个链接，随时查看订单进度：', copy: '复制链接',
             copied: '已复制', open: '查看进度', repeat: '每周重复下单（随时可以在追踪链接里暂停或取消）',
-            repeatKeep: '每周会自动下同样的订单，用这个链接管理：',  empty: '暂时没有商品～', other: 'EN', noLoc: '无法获取你的位置' },
+            repeatKeep: '每周会自动下同样的订单，用这个链接管理：',  empty: '暂时没有商品～', other: 'EN', noLoc: '无法获取你的位置',
+            slotAsap: '尽快送达', today: '今天', tomorrow: '明天' },
       en: { shop: 'Order', where: 'Tap the map to set where we deliver (or use my location), then add your building and room.',
             useLoc: 'Use my location', addr: 'Building, floor, room (e.g. Bldg 5, room 302)', name: 'Your name',
             phone: 'Mobile number (11 digits)', place: 'Place order', total: n => `Total ¥${n}`, fee: n => `Delivery ¥${n}`,
@@ -94,7 +96,8 @@
             copy: 'Copy link', copied: 'Copied', open: 'Track',
             repeat: 'Repeat every week (pause or cancel any time from the tracking link)',
             repeatKeep: 'The same order comes every week. Manage it with this link:', empty: 'No products yet.', other: '中文',
-            noLoc: 'Could not get your location' },
+            noLoc: 'Could not get your location',
+            slotAsap: 'As soon as possible', today: 'Today', tomorrow: 'Tomorrow' },
     };
     const T = TEXTS[lang];
     const $ = id => document.getElementById(id);
@@ -193,7 +196,9 @@
         const res = await fetch('/api/shop/order', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ items, lat: at.lat, lng: at.lng, address, name: $('name').value.trim(),
                                  phone: $('phone').value.trim(), website: $('website').value,
-                                 repeat: $('repeat').checked }) });
+                                 repeat: $('repeat').checked,
+                                 slot_day: $('slot').value.split('|')[0] || '',
+                                 slot_start: $('slot').value.split('|')[1] || '' }) });
         const d = await res.json();
         if (!d.ok) { if (!fieldMsg(d.field, d.error || 'Error')) fail(d.error || 'Error'); return; }
         if (!d.track_url) return;                       // (the honeypot answer)
@@ -208,6 +213,15 @@
       } catch (e) { fail('Error'); } finally { $('place').disabled = false; }
     };
 
+    // Delivery time: only when the shop turned slots on. Option value = "day|start", "" = as soon as possible
+    function fillSlots(list) {
+      const sel = $('slot');
+      if (!list || !list.length) { sel.style.display = 'none'; sel.innerHTML = ''; return; }
+      sel.innerHTML = `<option value="">${T.slotAsap}</option>` + list.map(c =>
+        `<option value="${c.day}|${c.start}">${c.today ? T.today : T.tomorrow} ${c.start}–${c.end}</option>`).join('');
+      sel.style.display = '';
+    }
+
     (async () => {
       let d;
       try { d = await (await fetch('/api/shop/info')).json(); } catch (e) { return; }
@@ -215,6 +229,7 @@
       shop = d;
       if (!d.accepting) { $('closed-msg').textContent = d.closed_message; $('closed').hidden = false; return; }
       $('shop').hidden = false;
+      fillSlots(d.slots);
       render();
     })();
   </script>

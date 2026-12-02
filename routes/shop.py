@@ -75,13 +75,15 @@ def shop_page():
 @core.app.route("/api/shop/info")
 def shop_info_public():
     """What /shop needs: the active catalog and the shop rules. No login."""
+    import slots
     s = core.settings_store().all()
     products = [{k: p[k] for k in ("id", "name", "price", "unit", "available")}      # available None = untracked
                 for p in stock.with_available(core.product_store().all())]
     return jsonify({"ok": True, "name": shop_name(), "products": products,
                     "delivery_fee": s["delivery_fee"], "free_over": s["free_over"], "min_order": s["min_order"],
                     "max_km": s["max_km"], "accepting": s["accepting"],
-                    "closed_message": s["closed_message"] or CLOSED})
+                    "closed_message": s["closed_message"] or CLOSED,
+                    "slots": slots.choices(s)})
 
 
 @core.app.route("/api/shop/order", methods=["POST"])
@@ -119,13 +121,18 @@ def shop_place_order():
             return core.bad_request(f"Too far: we deliver within {s['max_km']:g} km / "
                                     f"超出配送范围：{s['max_km']:g} 公里以内", "map")
 
+    import slots
+    slot, slot_error = slots.check(body, s)
+    if slot_error:
+        return core.bad_request(slot_error, "slot")
+
     now, ip = time.time(), core.client_ip()
     limit = _limit_hit(phone, ip, now)
     if limit:
         return jsonify({"ok": False, "error": limit}), 429
     # No _snap_to_learned here: a guest could type someone else's phone and see their home on the
     # tracking map. And never link the order to an account by phone number: only the signed link.
-    order = new_request(name, phone, cart)
+    order = new_request(name, phone, cart, slot=slot)
     if body.get("repeat") is True:                  # "repeat every week": same time next week, managed by the link
         import subscriptions
         subscriptions.create(order, 7, subscriptions._add_days(order.created_at, 7))
