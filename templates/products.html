@@ -86,6 +86,18 @@
     </div>
 
     {% if is_owner %}
+    <div class="order" style="margin-top:14px" id="ticket-plans">
+      <b>Ticket plans</b>
+      <div id="plans-list" class="meta" style="margin-top:8px"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px">
+        <input id="tp-name" placeholder="Plan name" maxlength="40" autocomplete="off" style="flex:2; min-width:120px"/>
+        <select id="tp-product_id" style="flex:2; min-width:120px"></select>
+        <input id="tp-tickets" placeholder="Number of tickets" inputmode="numeric" autocomplete="off" style="flex:1; min-width:80px"/>
+        <input id="tp-price" placeholder="Price ¥" inputmode="decimal" autocomplete="off" style="flex:1; min-width:80px"/>
+      </div>
+      <button class="btn" style="width:100%; padding:10px; margin-top:8px" type="button" onclick="addPlan()">Add plan</button>
+    </div>
+
     <div class="order" style="margin-top:14px" id="shop-link">
       <b>Shop link</b>
       <div class="meta" style="margin-top:6px">New customers order here without an account. You accept each order on the Orders page.</div>
@@ -209,6 +221,7 @@
       if (res.status === 401) { location.href = '/login'; return; }
       products = await res.json();
       render();
+      loadPlans();
     }
 
     async function addProduct() {
@@ -392,6 +405,37 @@
       msg.style.color = 'var(--ok)';
       setTimeout(() => { msg.textContent = ''; }, 2000);
       loadSettings();
+
+    // 🎫 Ticket plans: e.g. 10 tickets of 桶装水 for ¥160; on / off
+    async function loadPlans() {
+      const box = document.getElementById('plans-list');
+      if (!box) return;
+      const d = await (await fetch('/api/ticket-plans')).json();
+      if (!d.ok) return;
+      box.innerHTML = d.plans.map(p => `<div class="stock-line"><span>${esc(p.name)} · ${esc(p.product)} ×${p.tickets} · ${yuan(p.price)}</span>
+        <button class="btn ${p.active ? '' : 'pay'}" type="button" style="width:auto; padding:4px 12px"
+          onclick="togglePlan('${esc(p.id)}', ${!p.active})">${p.active ? 'Active' : 'Inactive'}</button></div>`).join('');
+      const sel = document.getElementById('tp-product_id');
+      sel.innerHTML = products.filter(p => p.active).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+    }
+    async function togglePlan(id, active) {
+      if (await send(`/api/ticket-plans/${id}`, 'PUT', {active})) loadPlans();
+    }
+    async function addPlan() {
+      const body = {name: document.getElementById('tp-name').value.trim(),
+                    product_id: document.getElementById('tp-product_id').value,
+                    tickets: document.getElementById('tp-tickets').value.trim(),
+                    price: document.getElementById('tp-price').value.trim()};
+      const res = await fetch('/api/ticket-plans', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                                    body: JSON.stringify(body)});
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (!(d.field && fieldError(document.getElementById('tp-' + d.field), d.error))) ui.toast(d.error || 'Could not save', 'error');
+        return;
+      }
+      ['tp-name', 'tp-tickets', 'tp-price'].forEach(id => document.getElementById(id).value = '');
+      loadPlans();
+    }
     }
     loadSettings();
 

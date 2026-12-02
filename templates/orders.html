@@ -43,12 +43,30 @@
       <button class="tab" data-f="delivered">Delivered</button>
       <button class="tab" data-f="today">Today</button>
       {% if role == 'owner' %}<button class="tab" data-f="subs">Subscriptions</button>
-      <button class="tab" data-f="buckets">Buckets</button>{% endif %}
+      <button class="tab" data-f="buckets">Buckets</button>
+      <button class="tab" data-f="tickets">Tickets</button>{% endif %}
     </div>
     <input id="q" placeholder="Search by name, phone or note…"/>
 
     <div id="list"></div>
   </div>
+
+  <!-- 🎫 Sell tickets: customer, plan, payment method; errors under their field -->
+  <dialog id="sell-dlg" class="edit-dlg" aria-labelledby="sell-title">
+    <form id="sell-form" method="dialog" novalidate>
+      <h2 id="sell-title">Sell tickets</h2>
+      <label for="sl-phone">Customer mobile number</label>
+      <input id="sl-phone" inputmode="numeric" maxlength="11" autocomplete="off"/>
+      <label for="sl-plan_id">Ticket plans</label>
+      <select id="sl-plan_id"></select>
+      <label for="sl-method">Payment</label>
+      <select id="sl-method"><option value="cash">Cash</option><option value="wechat">WeChat</option><option value="alipay">Alipay</option></select>
+      <div class="dlg-actions">
+        <button type="button" class="btn" id="sl-cancel">Cancel</button>
+        <button type="submit" class="btn primary">Sell</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Edit order: every field at once; server errors appear under the field they belong to -->
   <dialog id="edit-dlg" class="edit-dlg" aria-labelledby="edit-title">
@@ -223,7 +241,7 @@
     });
 
     function render() {
-      if (filter === 'subs' || filter === 'buckets') return;   // these tabs draw themselves
+      if (['subs', 'buckets', 'tickets'].includes(filter)) return;   // these tabs draw themselves
       const q = document.getElementById('q').value.trim().toLowerCase();
       const shown = orders.filter(o => {
         if (filter === 'requested' && o.status !== 'requested') return false;
@@ -363,13 +381,58 @@
       if (amount && await bucketPost('/api/buckets/refund', {customer: h.key, amount: amount.trim()})) loadBuckets();
     }
 
+    // ---------- 🎫 Tickets tab (owner): who holds water tickets, and "Sell tickets" ----------
+    let ticketPlans = [];
+    async function loadTickets() {
+      const res = await fetch('/api/tickets');
+      if (res.status === 401) { location.href = '/login'; return; }
+      const d = await res.json();
+      if (!d.ok) return;
+      ticketPlans = d.plans;
+      document.getElementById('list').innerHTML =
+        `<button class="btn pay" style="width:100%; margin-bottom:10px" onclick="openSell()">Sell tickets</button>` +
+        (d.holders.map(h => `
+          <div class="order">
+            <div class="row"><b>${esc(h.name)}</b>${h.phone && h.phone !== h.name ? `<span class="meta">${esc(h.phone)}</span>` : ''}
+              <span class="badge pending">${h.left} tickets left</span></div>
+            <div class="meta">${esc(h.product)}${h.last_bought ? ' · last bought ' + new Date(h.last_bought * 1000).toLocaleDateString() : ''}</div>
+          </div>`).join('') || '<div class="empty">Nobody holds tickets.</div>');
+    }
+    const sellDlg = document.getElementById('sell-dlg');
+    function openSell() {
+      if (!ticketPlans.length) { ui.toast('Add a ticket plan on the Products page first', 'error'); return; }
+      document.getElementById('sl-plan_id').innerHTML = ticketPlans.map(p =>
+        `<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.product)} ×${p.tickets} · ¥${p.price}</option>`).join('');
+      document.getElementById('sl-phone').value = '';
+      sellDlg.querySelectorAll('.field-err').forEach(el => el.remove());
+      sellDlg.showModal();
+    }
+    document.getElementById('sl-cancel').addEventListener('click', () => sellDlg.close());
+    document.getElementById('sell-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const body = {phone: document.getElementById('sl-phone').value.trim(),
+                    plan_id: document.getElementById('sl-plan_id').value,
+                    method: document.getElementById('sl-method').value};
+      const res = await fetch('/api/tickets/sell', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                                    body: JSON.stringify(body)});
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (!(d.field && fieldError(document.getElementById('sl-' + d.field), d.error))) ui.toast(d.error || 'Could not save', 'error');
+        return;
+      }
+      sellDlg.close();
+      ui.toast('Tickets sold ✓', 'ok');
+      loadTickets();
+    });
+
     document.getElementById('tabs').addEventListener('click', e => {
       const btn = e.target.closest('.tab');
       if (!btn) return;
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('on'));
       btn.classList.add('on');
       filter = btn.dataset.f;
-      if (filter === 'subs') loadSubs(); else if (filter === 'buckets') loadBuckets(); else render();
+      if (filter === 'subs') loadSubs(); else if (filter === 'buckets') loadBuckets();
+      else if (filter === 'tickets') loadTickets(); else render();
     });
     document.getElementById('q').addEventListener('input', render);
     // /orders#requested opens straight on the customer requests

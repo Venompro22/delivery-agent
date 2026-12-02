@@ -309,6 +309,8 @@ PREVIEW = {
     "add_product": {"zh": "添加产品：{name}，{price:g} 元/{unit}", "en": "Add product: {name}, {price:g} yuan / {unit}"},  # noqa: E501 - one string, clearer unwrapped
     "fee": {"zh": "把配送费从 {old} 改成 {fee:g} 元", "en": "Change the delivery fee from {old} to {fee:g} yuan"},
     "sub_pause": {"zh": "暂停 {name} 的定期订单", "en": "Pause {name}'s repeat order"},
+    "ticket_sell": {"zh": "卖给 {name} {plan}：{qty} 张水票，¥{price:g}（{method}）",
+                    "en": "Sell {name} {plan}: {qty} tickets for ¥{price:g} ({method})"},
     "restock": {"zh": "{name} 补货 {qty} 件（库存 {old} → {new}）",
                 "en": "Restock {name}: +{qty} (stock {old} → {new})"},
 }

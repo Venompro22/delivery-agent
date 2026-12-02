@@ -87,7 +87,19 @@ def stats_data() -> dict:
         "to_collect": round(to_collect, 2),
         "top_products": _top_products(products_sold),
         "low_stock": stock.low_stock() if has_request_context() and core.current_role() == "owner" else [],
+        **_ticket_sales(days),
     }
+
+
+def _ticket_sales(days) -> dict:
+    """Ticket sales (money in when the pack is sold), apart from delivered-order revenue. Owner only."""
+    if not (has_request_context() and core.current_role() == "owner"):
+        return {"ticket_sales_today": 0, "ticket_sales_week": 0}
+    import tickets
+    first = time.mktime(days[0].timetuple())
+    today = time.mktime(days[-1].timetuple())
+    return {"ticket_sales_today": tickets.sales(today, time.time())["money"],
+            "ticket_sales_week": tickets.sales(first, time.time())["money"]}
 
 
 TOP_PRODUCTS = 8

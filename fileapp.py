@@ -686,6 +686,9 @@ if stock.on_orders_changed not in _store_module.STATUS_HOOKS:
 import buckets  # noqa: E402 - delivered orders with returnable items: empty buckets out (bucket_log)
 if buckets.on_orders_changed not in _store_module.STATUS_HOOKS:
     _store_module.STATUS_HOOKS.append(buckets.on_orders_changed)
+import tickets  # noqa: E402 - delivered orders use prepaid water tickets (ticket_log)
+if tickets.on_orders_changed not in _store_module.STATUS_HOOKS:
+    _store_module.STATUS_HOOKS.append(tickets.on_orders_changed)
 
 
 from settings import SettingsStore  # noqa: E402
@@ -761,6 +764,7 @@ from routes.customer import (  # noqa: E402,F401
 import routes.shop  # noqa: E402,F401 - public /shop page for guest orders
 import routes.subscriptions  # noqa: E402,F401 - repeat orders
 import routes.buckets  # noqa: E402,F401 - empty buckets (押桶)
+import routes.tickets  # noqa: E402,F401 - water tickets (水票)
 
 # After a restart or deploy, rebuild the live trails from driver_points (tests call it themselves,
 # so they never read the real database).

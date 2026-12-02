@@ -130,7 +130,9 @@ def shop_place_order():
         import subscriptions
         subscriptions.create(order, 7, subscriptions._add_days(order.created_at, 7))
     _guest_db("INSERT INTO guest_orders (order_id, phone, ip, at) VALUES (?, ?, ?, ?)", (order.id, phone, ip, now))
+    import tickets                                   # 🎫 the confirmation says how many tickets it will use
     return jsonify({"ok": True, "id": order.id, "total": order.price, "fee": cart["fee"],
+                    "tickets": tickets.preview(tickets.customer_key(order), cart["items"]),
                     "track_url": f"/track/{order.id}?k={core.track_key(order.id)}"})
 
 

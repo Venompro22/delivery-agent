@@ -10,6 +10,7 @@ import time
 
 import buckets
 import fileapp as core
+import tickets
 import subscriptions
 from models import OrderStatus
 
@@ -80,7 +81,8 @@ def build(start: float, now: float, driver_lines=None) -> tuple[str, str] | None
     the GPS agent's per-driver lines ([en], [zh]); empty sections are left out."""
     n = numbers(start, now)
     drv_en, drv_zh = driver_lines(start, now) if driver_lines else ([], [])
-    if not (n["delivered"] or n["cancelled"] or n["created"] or drv_en):
+    t = tickets.sales(start, now)                  # a day with only a ticket sale still has a report
+    if not (n["delivered"] or n["cancelled"] or n["created"] or drv_en or t["sold"]):
         return None                                # nothing happened today: no report
     day = time.strftime("%Y-%m-%d", time.localtime(start))
     wd_en, wd_zh = WEEKDAYS[time.localtime(start).tm_wday]
@@ -103,6 +105,12 @@ def build(start: float, now: float, driver_lines=None) -> tuple[str, str] | None
                   f"new customers {n['new_customers']}")
         zh.append(f"📦 订单\n送达 {n['delivered']} · 取消 {n['cancelled']} · 进行中 {n['open']} · "
                   f"新顾客 {n['new_customers']}")
+
+    if t["sold"] or t["used"]:
+        en.append(f"🎫 Tickets: sold {t['sold']} ({yuan(t['money'])}), used {t['used']} today; "
+                  f"customers hold {t['held']} in total")
+        zh.append(f"🎫 水票：今天卖出 {t['sold']} 张（{yuan(t['money'])}），用掉 {t['used']} 张；"
+                  f"顾客手上共 {t['held']} 张")
 
     b = buckets.today(start, now)
     if b["out"] or b["back"]:

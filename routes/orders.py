@@ -552,6 +552,7 @@ def list_orders():
                        if o.delivered_at and o.created_at else None,
             "has_proof": bool(o.proof),       # 📷 is there a delivery photo?
             "buckets": buckets.stop_info(o) if o.status == OrderStatus.PENDING else None,
+            "tickets": o.tickets,             # 🎫 water tickets this order used
             "rating": o.rating,               # ⭐ customer rating, if any
             "price": o.price,                 # order total in yuan (None = not set)
             "pay_method": o.pay_method or "",

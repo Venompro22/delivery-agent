@@ -39,6 +39,7 @@
     <div class="mp-grip"></div>
     <h1 id="hello"></h1>
     <div class="mp-hint" id="my-buckets" hidden></div>
+    <div class="mp-hint" id="my-tickets" hidden></div>
     <div id="live"></div>
 
     <div class="mp-card" id="shop" hidden>
@@ -119,6 +120,7 @@
             skip: 'Skip next', unskip: 'Undo skip', stop: 'Cancel', stopAsk: 'Stop this repeat order for good?',
             keep: 'Keep it', rpDone: 'Repeat order saved',
             buckets: (n, d) => `🪣 You have ${n} bucket${n === 1 ? '' : 's'} from the shop (deposit ¥${d})`,
+            tickets: (n, p) => `🎫 水票: ${n} left (${p})`, usesTickets: n => `uses ${n} ticket${n === 1 ? '' : 's'}`,
             lastSeen: m => `Driver last seen ${m} min ago`, route: "Driver's route", noRoute: 'No route was recorded for this order',
             aiPh: 'Or just type it: 2 water to bldg 5 room 302', aiBtn: 'Read',
             aiGot: list => `Understood: ${list}. Check the cart below, then press Place order.`,
@@ -143,6 +145,7 @@
             skip: '跳过下次', unskip: '取消跳过', stop: '取消定期', stopAsk: '确定永久取消这个定期订单吗？',
             keep: '保留', rpDone: '定期订单已保存',
             buckets: (n, d) => `🪣 你手上有店里的 ${n} 个桶（押金 ¥${d}）`,
+            tickets: (n, p) => `🎫 水票：还剩 ${n} 张（${p}）`, usesTickets: n => `使用 ${n} 张水票`,
             lastSeen: m => `司机位置 ${m} 分钟前更新`, route: '配送路线', noRoute: '这个订单没有记录配送路线',
             aiPh: '或者直接打字：两桶水送到5号楼302', aiBtn: '识别',
             aiGot: list => `识别到：${list}。请核对下面的购物车，再点下单。`,
@@ -333,7 +336,7 @@
     }
 
     const qty = {};
-    let products = [], pin = null, shopInfo = { delivery_fee: 0, free_over: 0, min_order: 0 };
+    let products = [], pin = null, shopInfo = { delivery_fee: 0, free_over: 0, min_order: 0 }, myTickets = {};
     function setPin(lat, lng) {
       if (pin) pin.setLatLng([lat, lng]);
       else pin = L.marker([lat, lng], { draggable: true }).addTo(map).bindTooltip(T.here, { permanent: true, direction: 'top', offset: [-15, -12] });
@@ -350,8 +353,12 @@
         </div>`).join('');
       const sub = products.reduce((s, p) => s + p.price * (qty[p.id] || 0), 0);
       const fee = sub > 0 ? feeFor(sub) : 0;
-      $('total').textContent = T.total(yuan(Math.round((sub + fee) * 100) / 100));
+      // 🎫 Water tickets: one per unit of that product, as many as I have (taken when it is delivered)
+      const uses = products.reduce((n, p) => n + Math.min(qty[p.id] || 0, myTickets[p.id] || 0), 0);
+      const covered = products.reduce((s, p) => s + p.price * Math.min(qty[p.id] || 0, myTickets[p.id] || 0), 0);
+      $('total').textContent = T.total(yuan(Math.round((sub + fee - covered) * 100) / 100));
       const parts = [];
+      if (uses) parts.push(T.usesTickets(uses));
       if (shopInfo.delivery_fee > 0) parts.push(fee > 0 ? T.fee(yuan(fee)) : T.feeFree);
       if (shopInfo.free_over > 0 && fee > 0) parts.push(T.freeOver(yuan(shopInfo.free_over)));
       if (shopInfo.min_order > 0 && sub < shopInfo.min_order) parts.push(T.minOrder(yuan(shopInfo.min_order)));
@@ -508,7 +515,17 @@
       $('my-buckets').hidden = !(d.ok && (d.held > 0 || d.deposit > 0));
       if (d.ok) $('my-buckets').textContent = T.buckets(d.held, d.deposit);
     }
-    loadMenu(); loadOrders(); loadLive(); loadSubs(); loadBuckets();
+    // 🎫 "水票: 7 left (桶装水)", and what checkout can pay with them
+    async function loadTickets() {
+      let d;
+      try { d = await (await fetch('/api/me/tickets')).json(); } catch (e) { return; }
+      if (!d.ok) return;
+      myTickets = Object.fromEntries(d.tickets.map(t => [t.product_id, t.left]));
+      $('my-tickets').hidden = !d.tickets.length;
+      $('my-tickets').textContent = d.tickets.map(t => T.tickets(t.left, t.product)).join(' · ');
+      renderMenu();
+    }
+    loadMenu(); loadOrders(); loadLive(); loadSubs(); loadBuckets(); loadTickets();
     setInterval(() => { if (!document.hidden) loadLive(); }, 8000);
     setInterval(() => { if (!document.hidden) loadOrders(); }, 30000);
   </script>

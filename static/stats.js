@@ -25,6 +25,9 @@
       document.getElementById('k-ontime').textContent = d.on_time_pct !== null ? d.on_time_pct + '%' : '–';
       const yuan = n => '¥' + (Number.isInteger(n) ? n : n.toFixed(2));
       document.getElementById('k-rev-today').textContent = yuan(d.revenue_today ?? 0);
+      // 🎫 Ticket packs: money in when sold, never part of the delivered-order revenue above
+      document.getElementById('k-tickets').textContent = yuan(d.ticket_sales_today ?? 0);
+      document.getElementById('k-tickets-week').textContent = `this week ${yuan(d.ticket_sales_week ?? 0)}`;
       document.getElementById('k-rev-week').textContent = yuan(d.revenue_week ?? 0);
       const collect = document.getElementById('k-collect');
       collect.textContent = yuan(d.to_collect ?? 0);

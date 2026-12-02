@@ -33,6 +33,7 @@
     <div class="icon"></div>
   </main>
   <div class="powered" id="buckets-line" hidden></div>
+  <div class="powered" id="tickets-line" hidden></div>
   <!-- A guest's repeat order, managed with this signed link (shown only when there is one) -->
   <section class="card repeat" id="repeat" hidden></section>
   <div class="powered">Powered by 智送管家</div>
@@ -265,6 +266,19 @@
       if (!d.ok) { ui.toast(d.error || 'Error', 'error'); return; }
       ui.toast(action === 'cancel' ? R.gone : R.done, 'ok');
       loadRepeat();
+
+    // 🎫 Water tickets left (signed link only)
+    (async () => {
+      let d;
+      try { d = await (await fetch(`/api/track/${encodeURIComponent(orderId)}/tickets?k=` +
+        encodeURIComponent(new URLSearchParams(location.search).get('k') || ''))).json(); } catch (e) { return; }
+      if (!d.ok || !(d.tickets.length || d.used)) return;
+      const el = document.getElementById('tickets-line');
+      el.textContent = [d.used ? (lang === 'en' ? `🎫 This order used ${d.used} ticket${d.used === 1 ? '' : 's'}` : `🎫 这单用了 ${d.used} 张水票`) : '']
+        .concat(d.tickets.map(t => lang === 'en' ? `🎫 水票: ${t.left} left (${t.product})` : `🎫 水票：还剩 ${t.left} 张（${t.product}）`))
+        .filter(Boolean).join(' · ');
+      el.hidden = false;
+    })();
 
     // 🪣 Empty buckets this customer holds (signed link only)
     (async () => {

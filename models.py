@@ -40,6 +40,7 @@ class Order:
     items: str = ""                   # JSON list of {id, name, unit, price, qty} (customer orders)
     trail: str = ""                   # JSON [[lat, lng], ...]: the driver's path for THIS order, saved on delivery
     route_rank: Optional[int] = None  # stop order the owner confirmed (GPS agent reroute); None = optimizer decides
+    tickets: int = 0                  # 🎫 water tickets used for this order (tickets.py); its price is the rest
     cancelled_at: Optional[float] = None  # when it became cancelled (store.save sets it); the daily report
     assigned_at: Optional[float] = None  # when driver_id last changed (store.save sets it); the "new" badge
     created_at: float = field(default_factory=lambda: time.time())   # looked up per call, so tests can move the clock

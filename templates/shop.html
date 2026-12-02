@@ -82,7 +82,7 @@
             minOrder: n => `起送价 ¥${n}`, maxKm: n => `配送范围 ${n} 公里`, soldOut: '已售罄 / Sold out', needItems: '先选一件商品吧',
             needPin: '在地图上点一下送货位置', needAddr: '填一下楼号和房间号', here: '送到这里', me: '你在这',
             done: '下单成功！', keep: '商家确认后马上配送。保存这个链接，随时查看订单进度：', copy: '复制链接',
-            copied: '已复制', open: '查看进度', repeat: '每周重复下单（随时可以在追踪链接里暂停或取消）',
+            copied: '已复制', open: '查看进度', usesTickets: n => `（使用 ${n} 张水票）`, repeat: '每周重复下单（随时可以在追踪链接里暂停或取消）',
             repeatKeep: '每周会自动下同样的订单，用这个链接管理：',  empty: '暂时没有商品～', other: 'EN', noLoc: '无法获取你的位置' },
       en: { shop: 'Order', where: 'Tap the map to set where we deliver (or use my location), then add your building and room.',
             useLoc: 'Use my location', addr: 'Building, floor, room (e.g. Bldg 5, room 302)', name: 'Your name',
@@ -91,7 +91,7 @@
             maxKm: n => `We deliver within ${n} km`, soldOut: 'Sold out / 已售罄', needItems: 'Choose at least one product',
             needPin: 'Tap the map to set the delivery spot', needAddr: 'Add your building and room', here: 'Deliver here',
             me: 'You are here', done: 'Order sent!', keep: 'The shop will confirm it soon. Keep this link to follow your order:',
-            copy: 'Copy link', copied: 'Copied', open: 'Track',
+            copy: 'Copy link', copied: 'Copied', open: 'Track', usesTickets: n => `(uses ${n} ticket${n === 1 ? '' : 's'})`,
             repeat: 'Repeat every week (pause or cancel any time from the tracking link)',
             repeatKeep: 'The same order comes every week. Manage it with this link:', empty: 'No products yet.', other: '中文',
             noLoc: 'Could not get your location' },
@@ -201,6 +201,7 @@
         const link = location.origin + d.track_url;
         $('track-link').textContent = link;
         if ($('repeat').checked) $('t-keep').textContent = T.repeatKeep;
+        if (d.tickets) $('t-done').textContent = T.done + ' ' + T.usesTickets(d.tickets);
         $('open').href = d.track_url;
         $('copy').onclick = () => ui.copy(link, { done: T.copied, title: T.copy });
         $('shop').hidden = true;
