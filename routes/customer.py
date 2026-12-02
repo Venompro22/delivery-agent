@@ -101,7 +101,25 @@ def _notify_new_request(order, summary: str) -> None:
     import alerts
     text = (f"New customer order: {order.customer_name} ({order.phone})\n"
             f"{summary}\nTotal: {order.price} yuan\nOpen the Orders page to confirm.")
-    threading.Thread(target=alerts._telegram, args=(text,), daemon=True).start()
+    threading.Thread(target=alerts._telegram, args=(text, accept_buttons(order)), daemon=True).start()
+
+
+def accept_buttons(order) -> list:
+    """Telegram buttons under a new request: Accept, and for a guest whose number has water tickets for
+    these products, Accept + use them (the owner decides; a guest never uses tickets on their own).
+    Each button is an owner-AI preview token, so it works once and the other one then refuses."""
+    import tickets
+    who = f"{order.customer_name}'s order"
+
+    def token(use: bool, label: str) -> dict:
+        t = core.pending_actions().put({"kind": "accept", "order_id": order.id, "use_tickets": use,
+                                        "lang": "en", "summary": f"Accept {who}" + (" (water tickets)" if use else "")})
+        return {"text": label, "callback_data": f"ok:{t}"}
+    buttons = [token(False, "✅ Accept / 接单")]
+    have = tickets.offer(order)
+    if have["uses"]:
+        buttons.append(token(True, f"✅ Accept + use {have['uses']} tickets / 接单并用 {have['uses']} 张水票"))
+    return buttons
 
 
 def catalog_items(raw_items):

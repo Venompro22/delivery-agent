@@ -143,7 +143,17 @@
     }
 
     async function confirmOrder(id) {
-      const res = await fetch(`/api/orders/${id}/confirm`, {method: 'POST'});
+      // 🎫 A guest's number with water tickets: the owner decides whether this order uses them
+      const o = orders.find(x => x.id === id);
+      let use = false;
+      if (o && o.ticket_offer && o.ticket_offer.uses > 0) {
+        const pick = await ui.choose(`This number has ${o.ticket_offer.have} water tickets. Use them for this order?`,
+                                     ['Yes, use them', 'No, pay normally'], {cancel: 'Cancel'});
+        if (!pick) return;
+        use = pick.index === 0;
+      }
+      const res = await fetch(`/api/orders/${id}/confirm`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                                            body: JSON.stringify({use_tickets: use})});
       if (!res.ok) { ui.toast((await res.json()).error || 'Could not confirm', 'error'); return; }
       lastSignature = '';
       load();

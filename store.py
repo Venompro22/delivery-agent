@@ -15,7 +15,8 @@ from models import Order
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLUMNS = ["id", "customer_name", "lat", "lng", "phone", "note", "service_minutes",
            "promised_by", "status", "created_at", "delivered_at", "driver_id", "rating", "proof",
-           "price", "pay_method", "paid_at", "items", "trail", "route_rank", "assigned_at", "cancelled_at", "tickets"]
+           "price", "pay_method", "paid_at", "items", "trail", "route_rank", "assigned_at", "cancelled_at", "tickets",
+           "tickets_ok"]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS orders (
@@ -41,7 +42,8 @@ CREATE TABLE IF NOT EXISTS orders (
     route_rank      INTEGER,
     assigned_at     REAL,
     cancelled_at    REAL,
-    tickets         INTEGER NOT NULL DEFAULT 0
+    tickets         INTEGER NOT NULL DEFAULT 0,
+    tickets_ok      INTEGER NOT NULL DEFAULT 0
 )
 """
 # Columns added after the first release, oldest first (databases made before each feature).
@@ -51,7 +53,8 @@ MIGRATIONS = (("driver_id", "TEXT"), ("rating", "INTEGER"), ("proof", "TEXT"),  
               ("route_rank", "INTEGER"),                                                 # confirmed reroutes
               ("assigned_at", "REAL"),                                                   # "new" badge on reassign
               ("cancelled_at", "REAL"),                                                  # daily report
-              ("tickets", "INTEGER NOT NULL DEFAULT 0"))                                 # water tickets used
+              ("tickets", "INTEGER NOT NULL DEFAULT 0"),                                 # water tickets used
+              ("tickets_ok", "INTEGER NOT NULL DEFAULT 0"))                              # guest: owner said "use them"
 DRIVER = COLUMNS.index("driver_id")
 STATUS = COLUMNS.index("status")
 # Called as hook(changes) after an order is added or its status changes and the write succeeded:

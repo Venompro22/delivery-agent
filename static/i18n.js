@@ -147,6 +147,8 @@
     "Tickets": "水票", "Sell tickets": "卖水票", "Ticket plans": "水票套餐", "Nobody holds tickets.": "现在没有人有水票。",
     " tickets left": " 张水票", "Add plan": "添加套餐", "Plan name": "套餐名称", "Number of tickets": "水票张数",
     "Customer mobile number": "顾客手机号", "Payment": "付款方式", "Sell": "卖出", "Inactive": "已停用",
+    "This number has ": "这个号码有 ", " water tickets. Use them for this order?": " 张水票。这单要用水票吗？",
+    "Yes, use them": "用水票", "No, pay normally": "不用，正常付款",
     "Tickets sold ✓": "水票已卖出 ✓", "last bought ": "最近购买 ",
     "Add a ticket plan on the Products page first": "请先在商品页添加水票套餐", "Record returned": "记录还桶",
     "Deposit refunded": "已退押金", "Nobody holds buckets.": "没有人欠桶。", " buckets": " 个桶", "Deposit ¥": "押金 ¥",

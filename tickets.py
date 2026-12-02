@@ -70,8 +70,26 @@ def _demo(order) -> bool:
 
 
 def customer_key(order) -> str | None:
-    """The account the order belongs to, else its phone (same rule as the bucket ledger)."""
-    return core.users.order_owner(order.id) or order.phone or None
+    """The account the order belongs to, else the account of its phone, else the phone itself
+    (a sale typed in by the owner goes to the account of that phone too: key_for_phone)."""
+    return core.users.order_owner(order.id) or (key_for_phone(order.phone) if order.phone else None)
+
+
+def may_use(order) -> bool:
+    """Tickets are used on their own only for a logged-in customer's order or one the owner made. A guest
+    order (matched by phone only: anyone can type a phone) needs the owner's "Yes" at Accept (tickets_ok)."""
+    return bool(core.users.order_owner(order.id) or order.tickets_ok)
+
+
+def offer(order) -> dict:
+    """For the owner's Accept question on a guest request: {"have": tickets that number holds for the
+    order's products, "uses": how many this order would use}. Zero for account orders (automatic)."""
+    if core.users.order_owner(order.id) or not order.phone or _demo(order):
+        return {"have": 0, "uses": 0}
+    have = balance(key_for_phone(order.phone))
+    units = _unit_prices(order)
+    return {"have": sum(have.get(pid, 0) for pid in units),
+            "uses": sum(min(n, have.get(pid, 0)) for pid, (n, _) in units.items())}
 
 
 def key_for_phone(phone: str) -> str:
@@ -224,8 +242,8 @@ def on_orders_changed(changes: list) -> None:
 
 
 def _use(order) -> None:
-    if order.paid_at is not None:
-        return                                       # already paid another way: tickets stay for next time
+    if order.paid_at is not None or not may_use(order):
+        return                                       # paid another way, or a guest order without the owner's Yes
     key = customer_key(order)
     have = balance(key) if key else {}
     lines = {pid: v for pid, v in _unit_prices(order).items() if have.get(pid)}

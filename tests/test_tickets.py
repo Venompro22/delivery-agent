@@ -40,10 +40,11 @@ def sell(client, shop, phone=PHONE, method="wechat", plan=None):
     return client.post("/api/tickets/sell", json={"phone": phone, "plan_id": plan or shop["plan"], "method": method})
 
 
-def order(client, shop, qty, phone=PHONE, name="李明"):
+def order(client, shop, qty, phone=PHONE, name="李明", use=True):
+    """A guest request, accepted by the owner; use = the owner's answer to "Use them for this order?"."""
     oid = guest(client, [{"id": shop["water"], "qty": qty}], phone=phone, name=name).get_json()["id"]
     login(client, "owner-pass")
-    client.post(f"/api/orders/{oid}/confirm")
+    client.post(f"/api/orders/{oid}/confirm", json={"use_tickets": use})
     return oid
 
 
@@ -214,7 +215,7 @@ def test_customer_and_guest_see_their_tickets(client, shop):
     key = fileapp.track_key(r["id"])
     assert client.get(f"/api/track/{r['id']}/tickets?k={key}").get_json() == {"ok": True, "used": 0}
     login(client, "owner-pass")
-    client.post(f"/api/orders/{r['id']}/confirm")                               # accepted, then delivered
+    client.post(f"/api/orders/{r['id']}/confirm", json={"use_tickets": True})   # accepted with "Yes", then delivered
     deliver(client, r["id"])
     client.post("/logout")
     assert client.get(f"/api/track/{r['id']}/tickets?k={key}").get_json() == {"ok": True, "used": 3}   # this order
@@ -312,3 +313,93 @@ def test_an_order_with_someone_elses_phone_reveals_nothing(client, shop, monkeyp
     page = client.get(f"/track/{oid}?k={key}").get_data(as_text=True)
     assert "Create an account to see your water tickets and buckets / 注册账号查看水票和空桶" in page
     assert "/api/me/" not in page
+
+
+# ---------- who may use tickets: the owner decides for guests ----------
+
+def test_a_guest_order_never_uses_tickets_without_the_owners_yes(client, shop):
+    sell(client, shop)
+    no = order(client, shop, 2, use=False)                                       # accepted with "No"
+    deliver(client, no)
+    o = fileapp.store.get(no)
+    assert left() == {shop["water"]: 10} and (o.tickets, o.price, o.pay_method) == (0, 36, "")
+    plain = guest(client, [{"id": shop["water"], "qty": 1}]).get_json()["id"]
+    login(client, "owner-pass")
+    assert client.post(f"/api/orders/{plain}/confirm").status_code == 200        # no answer = no tickets
+    deliver(client, plain)
+    assert left() == {shop["water"]: 10}
+    shortcut = guest(client, [{"id": shop["water"], "qty": 1}]).get_json()["id"]  # still a request
+    login(client, "owner-pass")
+    card = client.post("/api/agent", json={"text": f"{shortcut} delivered"}).get_json()
+    assert card["action"] == "preview"
+    assert client.post("/api/agent/confirm", json={"token": card["token"]}).status_code == 200
+    assert fileapp.store.get(shortcut).status == OrderStatus.DELIVERED and left() == {shop["water"]: 10}
+
+
+def test_yes_at_accept_uses_them_on_delivery_and_the_ai_shortcut_follows_it(client, shop):
+    sell(client, shop)
+    yes = order(client, shop, 2, use=True)
+    assert fileapp.store.get(yes).tickets_ok == 1 and left() == {shop["water"]: 10}   # not before delivery
+    login(client, "owner-pass")
+    card = client.post("/api/agent", json={"text": f"{yes} delivered"}).get_json()
+    client.post("/api/agent/confirm", json={"token": card["token"]})
+    assert left() == {shop["water"]: 8} and fileapp.store.get(yes).price == 0
+
+
+def test_the_accept_question_shows_what_that_number_holds(client, shop):
+    sell(client, shop)
+    oid = guest(client, [{"id": shop["water"], "qty": 3}]).get_json()["id"]
+    login(client, "owner-pass")
+    listed = next(o for o in client.get("/api/orders").get_json() if o["id"] == oid)
+    assert listed["ticket_offer"] == {"have": 10, "uses": 3}
+    page = client.get("/orders").get_data(as_text=True)
+    assert "Use them for this order?" in page and "use_tickets: use" in page
+    assert client.post(f"/api/orders/{oid}/confirm", json={"use_tickets": "yes"}).status_code == 400
+
+
+def test_account_and_owner_orders_still_use_tickets_on_their_own(client, shop):
+    as_customer(client, "13900000001")
+    client.post("/logout")
+    sell(client, shop, phone="13900000001")                                       # the account's tickets
+    client.post("/logout")
+    as_customer(client, "13900000001")
+    mine = place(client, [{"id": shop["water"], "qty": 2}]).get_json()["id"]
+    client.post("/logout")
+    login(client, "owner-pass")
+    listed = next(o for o in client.get("/api/orders").get_json() if o["id"] == mine)
+    assert listed["ticket_offer"] == {"have": 0, "uses": 0}                       # automatic: no question
+    client.post(f"/api/orders/{mine}/confirm")
+    deliver(client, mine)
+    uid = fileapp.users.by_phone("13900000001")["id"]
+    assert left(uid) == {shop["water"]: 8}
+    r = client.post("/api/orders", json={"name": "Li", "phone": "13900000001", "lat": 30.25, "lng": 119.72,
+                                         "items": [{"id": shop["water"], "qty": 3}]})
+    owner_made = r.get_json()["id"]                                               # typed in by the owner
+    deliver(client, owner_made)
+    assert left(uid) == {shop["water"]: 5} and fileapp.store.get(owner_made).tickets == 3
+
+
+def test_telegram_accept_buttons(client, shop, monkeypatch):
+    from routes.customer import accept_buttons
+    from test_telegram_webhook import press
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", CHAT)
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", SECRET)
+    import alerts
+    monkeypatch.setattr(alerts, "telegram_api", lambda m, p: True)
+    sell(client, shop)
+    client.post("/logout")
+    oid = guest(client, [{"id": shop["water"], "qty": 2}]).get_json()["id"]
+    plain, with_tickets = accept_buttons(fileapp.store.get(oid))
+    assert "Accept" in plain["text"] and "use 2 tickets" in with_tickets["text"]
+    press(client, with_tickets["callback_data"])                                  # the owner taps "use them"
+    o = fileapp.store.get(oid)
+    assert o.status == OrderStatus.PENDING and o.tickets_ok == 1
+    press(client, plain["callback_data"])                                         # the other button: refused
+    assert fileapp.store.get(oid).tickets_ok == 1
+    deliver(client, oid)
+    assert left() == {shop["water"]: 8}
+    other = guest(client, [{"id": shop["water"], "qty": 1}], phone="13800138009").get_json()["id"]
+    assert len(accept_buttons(fileapp.store.get(other))) == 1                     # no tickets: just Accept
+    plain2, with2 = accept_buttons(fileapp.store.get(guest(client, [{"id": shop["water"], "qty": 1}]).get_json()["id"]))
+    press(client, plain2["callback_data"])                                        # plain Accept: no tickets
+    assert with2 and left() == {shop["water"]: 8}

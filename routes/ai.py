@@ -189,6 +189,11 @@ def run_owner_action(a: dict) -> tuple[bool, str]:
             order.driver_id, order.route_rank = a["to_driver"], None
             gps_agent.ARRIVED.pop(order.id, None)
             gps_agent.LIVE_ETA.pop(order.id, None)
+        elif kind == "accept":                       # a Telegram "Accept" button on a new request
+            from routes.orders import accept_order
+            ok, msg = accept_order(order, bool(a.get("use_tickets")))
+            if not ok:
+                return False, msg
         elif kind == "deliver":
             if order.status == OrderStatus.REQUESTED:
                 order.status = OrderStatus.PENDING     # the owner saying "delivered" also accepts it

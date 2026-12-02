@@ -14,6 +14,7 @@ from users import find_nearest_driver
 import json
 import buckets
 import owner_ai
+import tickets
 import stock
 import os
 import re
@@ -30,14 +31,26 @@ def confirm_order(order_id):
     order = core.store.get(order_id)
     if not order:
         return jsonify({"ok": False}), 404
+    use = (request.get_json(silent=True) or {}).get("use_tickets", False)
+    if not isinstance(use, bool):
+        return core.bad_request("use_tickets must be true or false")
+    ok, msg = accept_order(order, use)
+    return jsonify({"ok": True}) if ok else core.bad_request(msg)
+
+
+def accept_order(order, use_tickets: bool = False) -> tuple[bool, str]:
+    """The shop accepts a customer's request (Orders page, Telegram button, owner AI): it joins the route.
+    use_tickets = the owner's answer to "This number has N water tickets. Use them for this order?"."""
     if order.status != OrderStatus.REQUESTED:
-        return core.bad_request("this order is not waiting for confirmation")
+        return False, "this order is not waiting for confirmation"
     order.status = OrderStatus.PENDING
+    if use_tickets:
+        order.tickets_ok = 1
     nearest = find_nearest_driver(core.users, order.lat, order.lng)
     if nearest and not order.driver_id:
         order.driver_id = nearest["id"]
     core.store.save()
-    return jsonify({"ok": True})
+    return True, "accepted"
 
 
 _ROAD_CACHE: "OrderedDict[str, list]" = OrderedDict()
@@ -226,7 +239,8 @@ def add_order():
         kw["items"] = json.dumps(items, ensure_ascii=False)
 
     lat, lng, snapped = _snap_to_learned(phone, lat, lng)
-    order = Order(customer_name=name, lat=lat, lng=lng, phone=phone, note=note, price=price, **kw)
+    # The owner typed it in: it may use the customer's water tickets on delivery
+    order = Order(customer_name=name, lat=lat, lng=lng, phone=phone, note=note, price=price, tickets_ok=1, **kw)
     # Auto-assign to the nearest approved driver that has a GPS position.
     # If none is available, driver_id stays None and the order sits in the pool.
     nearest = find_nearest_driver(core.users, order.lat, order.lng)
@@ -553,6 +567,7 @@ def list_orders():
             "has_proof": bool(o.proof),       # 📷 is there a delivery photo?
             "buckets": buckets.stop_info(o) if o.status == OrderStatus.PENDING else None,
             "tickets": o.tickets,             # 🎫 water tickets this order used
+            "ticket_offer": tickets.offer(o) if o.status == OrderStatus.REQUESTED else None,
             "rating": o.rating,               # ⭐ customer rating, if any
             "price": o.price,                 # order total in yuan (None = not set)
             "pay_method": o.pay_method or "",
