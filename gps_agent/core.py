@@ -293,7 +293,7 @@ def event_store() -> EventStore:
 def telegram_text(e: Event) -> str:
     """English + Chinese, never a phone number (skills never put addresses in messages).
     The daily report is the shop's report, not a GPS alert: no prefix, a blank line between languages."""
-    if e.kind == "daily_report":
+    if e.kind in ("daily_report", "quiet_customers"):     # the shop's own messages, not GPS alerts
         return PHONE_RE.sub("", f"{e.message_en}\n\n{e.message_zh}")
     return PHONE_RE.sub("", f"📍 GPS agent: {e.message_en}\n{e.message_zh}")
 

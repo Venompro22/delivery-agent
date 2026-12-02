@@ -280,9 +280,9 @@ def test_events_card_api_is_owner_only(client):
 
 def test_adding_a_skill_is_one_file():
     names = [s.name for s in gps_agent.load_skills()]
-    # live_eta first (others read its ETAs), then the suggestion skills, the rest by name, the report last
+    # live_eta first (others read its ETAs), then the suggestion skills, the rest by name, the reports last
     assert names == ["live_eta", "late_predictor", "reroute", "reassign", "arrival", "fake_gps", "off_route",
-                     "questions", "signal_guard", "stop_detector", "daily_report"]
+                     "questions", "signal_guard", "stop_detector", "daily_report", "quiet_customers"]
 
 
 def test_one_lost_gps_situation_sends_exactly_one_telegram_message(client, monkeypatch):

@@ -5,6 +5,7 @@ from flask import request, jsonify
 import hmac
 import os
 import buckets
+import customers
 import owner_ai
 import profit
 import shop_report
@@ -111,7 +112,7 @@ def telegram_webhook():
         return jsonify({"ok": True})
     lang = owner_ai.reply_lang(text)
     question = (shop_report.answer(text) or subscriptions.answer(text) or buckets.answer(text) or tickets.answer(text)
-                or profit.answer(text)
+                or profit.answer(text) or customers.answer(text)
                 or gps_agent.answer(text) or stock.answer(text)
                 or owner_ai.answer(text, core.stats_data, core.late_now))
     if question:

@@ -39,9 +39,12 @@ def test_quiet_customers_are_found():
     import time
     now = time.time()
     day = 86400
-    old = [Order(customer_name="李明", lat=30.2, lng=119.7, phone="13700000001", created_at=now - d * day)
-           for d in (30, 23, 16)]                       # every 7 days, silent for 16
-    busy = [Order(customer_name="张伟", lat=30.2, lng=119.7, phone="13700000002", created_at=now - d * day)
-            for d in (14, 7, 1)]                        # every 7 days, ordered yesterday
+    from models import OrderStatus
+
+    def done(name, phone, d):                           # a DELIVERED order d days ago (only those count)
+        return Order(customer_name=name, lat=30.2, lng=119.7, phone=phone, status=OrderStatus.DELIVERED,
+                     created_at=now - d * day - 3600, delivered_at=now - d * day)
+    old = [done("李明", "13700000001", d) for d in (30, 23, 16)]     # every 7 days, silent for 16
+    busy = [done("张伟", "13700000002", d) for d in (14, 7, 1)]      # every 7 days, ordered yesterday
     found = customers.quiet(old + busy, now)
     assert [c["name"] for c in found] == ["李明"] and found[0]["every_days"] == 7

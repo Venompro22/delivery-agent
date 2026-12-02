@@ -14,6 +14,7 @@ import os
 import owner_ai
 import re
 import buckets
+import customers
 import shop_report
 import stock
 import profit
@@ -51,7 +52,8 @@ def agent_message():
     # GPS questions ("where is Ahmed") only for the real owner: demo visitors never see real drivers
     # "report" / "今日报告": today's shop report so far (real data: the real owner only, like GPS questions)
     question = ((shop_report.answer(text) or subscriptions.answer(text) or buckets.answer(text)
-                 or tickets.answer(text) or profit.answer(text) or gps_agent.answer(text)
+                 or tickets.answer(text) or profit.answer(text) or customers.answer(text)
+                 or gps_agent.answer(text)
                  if core.current_role() == "owner" else None)
                 or stock.answer(text) or owner_ai.answer(text, core.stats_data, core.late_now))
     if question:
@@ -91,7 +93,6 @@ def agent_message():
 
     # 🧠 A regular customer? Remember who they are, where "老地方" is, and how much they usually take.
     from order_parser import find_phone, find_address
-    import customers
     phone = find_phone(text)
     known = customers.profile(phone, core.orders_for_request())
     if known and (result.get("intent") == "new_order" or customers.wants_usual_place(text)):

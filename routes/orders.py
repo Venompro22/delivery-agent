@@ -89,9 +89,12 @@ def road_path():
 @core.app.route("/api/customers/quiet")
 @core.owner_required
 def quiet_customers():
-    """🧠 Regulars who went quiet (usually every ~7 days, nothing for 14): bring them back."""
+    """🧠 Regulars who went quiet: the dashboard card (and Stats), each with a reminder to copy.
+    The owner: real orders only, without open orders or active repeat orders. A demo visitor: the demo's."""
     import customers
-    return jsonify({"ok": True, "customers": customers.quiet(core.orders_for_request(), time.time())[:10]})
+    rows = (customers.quiet(core.orders_for_request(), time.time()) if core.current_role() == "viewer"
+            else customers.quiet_now())
+    return jsonify({"ok": True, "customers": [{**c, "message": customers.reminder(c["name"])} for c in rows[:10]]})
 
 
 @core.app.route("/")

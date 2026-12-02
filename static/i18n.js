@@ -147,6 +147,8 @@
     "Tickets": "水票", "Sell tickets": "卖水票", "Ticket plans": "水票套餐", "Nobody holds tickets.": "现在没有人有水票。",
     " tickets left": " 张水票", "Add plan": "添加套餐", "Plan name": "套餐名称", "Number of tickets": "水票张数",
     "Customer mobile number": "顾客手机号", "Payment": "付款方式", "Sell": "卖出", "Inactive": "已停用",
+    "Quiet customers": "好久没订的顾客", "Copy reminder": "复制提醒", "Everyone is ordering as usual.": "老顾客都在正常下单。",
+    "usually every ": "平时每 ", " days · last order ": " 天一单 · 上次下单 ", " days ago": " 天前",
     "Other": "其他", "Delete": "删除", "Next": "下一步", "revenue ": "收入 ", "Profit": "利润",
     "Profit today": "今日利润", "Profit this week": "本周利润", "Profit this month": "本月利润", "Gross margin": "毛利率",
     "this month, before expenses": "本月，未扣支出", "Revenue vs profit — last 30 days": "收入与利润 — 最近30天",

@@ -96,6 +96,10 @@
       <div id="tg-result" class="hint"></div>
     </details>
     {% if role == 'owner' %}<label class="demo-toggle"><input type="checkbox" data-demo-toggle/> Show demo orders</label>{% endif %}
+    <details class="manual-order" id="quiet-card" open>
+      <summary>Quiet customers</summary>
+      <div id="quiet" class="hint"></div>
+    </details>
     <details class="manual-order" id="gps-agent" open>
       <summary>GPS agent</summary>
       <div id="gps-events" class="gps-events hint">No GPS events yet</div>
@@ -1434,6 +1438,7 @@ const INTENT_NAMES = {new_order: 'New order', cancel: 'Cancel', question: 'Quest
         .catch(() => {});
     }
   </script>
+  {% if is_owner %}<script src="/static/quiet.js?v={{ asset_v }}"></script>{% endif %}
   <script src="/static/i18n.js?v={{ asset_v }}"></script>
   <script src="/static/pro.js?v={{ asset_v }}"></script>
   <script src="/static/app.js?v={{ asset_v }}"></script>
