@@ -182,6 +182,8 @@ def run_owner_action(a: dict) -> tuple[bool, str]:
             gps_agent.ARRIVED.pop(order.id, None)
             gps_agent.LIVE_ETA.pop(order.id, None)
         elif kind == "deliver":
+            if order.status == OrderStatus.REQUESTED:
+                order.status = OrderStatus.PENDING     # the owner saying "delivered" also accepts it
             if order.status != OrderStatus.PENDING:
                 return False, "order is not open"
             if a.get("empties"):

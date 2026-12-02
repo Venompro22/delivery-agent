@@ -296,3 +296,14 @@ def test_ai_deliver_without_a_number_gives_a_tip(client, shop):
     guest_order(client, shop, qty=2)
     r = client.post("/api/agent", json={"text": "mark Karim delivered"}).get_json()
     assert r["action"] == "preview" and "2 empties" in r["summary"]
+
+
+def test_ai_deliver_of_a_request_accepts_and_delivers_it(client, shop):
+    """The owner saying 'delivered' about a not-yet-accepted order accepts it too."""
+    oid = guest(client, [{"id": shop["water"], "qty": 2}], phone="13800138000", name="Karim").get_json()["id"]
+    login(client, "owner-pass")
+    assert fileapp.store.get(oid).status.value == "requested"
+    r = client.post("/api/agent", json={"text": "mark Karim delivered 2 empties"}).get_json()
+    assert client.post("/api/agent/confirm", json={"token": r["token"]}).status_code == 200
+    assert fileapp.store.get(oid).status.value == "delivered"
+    assert held()["held"] == 0                                         # 2 out, 2 back
