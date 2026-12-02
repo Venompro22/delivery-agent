@@ -44,6 +44,9 @@ class Order:
     tickets_ok: int = 0               # 1 = may use tickets on delivery: owner-made, or a guest request accepted "Yes"
     cancelled_at: Optional[float] = None  # when it became cancelled (store.save sets it); the daily report
     assigned_at: Optional[float] = None  # when driver_id last changed (store.save sets it); the "new" badge
+    slot_day: str = ""                # delivery slot chosen by the customer: "2026-12-03" ("" = ASAP)
+    slot_start: str = ""              # "14:00"
+    slot_end: str = ""                # "17:00"
     created_at: float = field(default_factory=lambda: time.time())   # looked up per call, so tests can move the clock
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
 

@@ -6,6 +6,9 @@ key -> value rows so new settings can be added later without a migration.
 """
 from __future__ import annotations
 
+import re
+from itertools import pairwise
+
 import db
 
 SCHEMA = """
@@ -18,11 +21,47 @@ CREATE TABLE IF NOT EXISTS shop_settings (
 DEFAULTS = {"delivery_fee": 0.0, "free_over": 0.0, "min_order": 0.0,
             "max_km": 0.0,             # max delivery distance from the shop for /shop guests; 0 = no limit
             "bucket_alert": 5.0}       # Telegram when a customer holds more empty buckets than this
-FLAGS = {"accepting": True}            # the public /shop page takes orders
-TEXTS = {"closed_message": ""}         # shown on /shop when it doesn't
+FLAGS = {"accepting": True,            # the public /shop page takes orders
+         "slots_on": False}            # customers may pick a delivery time slot
+TEXTS = {"closed_message": "",         # shown on /shop when it doesn't
+         "slots": "09:00-12:00, 14:00-17:00, 18:00-20:00"}   # the slots customers can pick
 POINT = ("shop_lat", "shop_lng")       # fixed shop location (GCJ-02, like the map) for max_km; None = not set
 MAX_VALUE = 10000
 MAX_TEXT = 200
+MAX_SLOTS = 8
+SLOT_RE = re.compile(r"^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$")
+
+
+def parse_slots(text: str) -> tuple[list[tuple[str, str]], str | None]:
+    """'9:00-12:00, 14:00-17:00' -> [('09:00', '12:00'), ('14:00', '17:00')], sorted.
+    Returns (slots, error). Commas, Chinese commas, semicolons and new lines all separate slots."""
+    slots = []
+    for part in re.split(r"[,，;；\n]+", text or ""):
+        part = part.strip()
+        if not part:
+            continue
+        m = SLOT_RE.match(part)
+        if not m:
+            return [], f"slots: '{part}' must look like 09:00-12:00"
+        h1, m1, h2, m2 = map(int, m.groups())
+        if h1 > 23 or h2 > 23 or m1 > 59 or m2 > 59:
+            return [], f"slots: '{part}' is not a real time"
+        start, end = f"{h1:02d}:{m1:02d}", f"{h2:02d}:{m2:02d}"
+        if start >= end:
+            return [], f"slots: '{part}' must end after it starts"
+        slots.append((start, end))
+    if len(slots) > MAX_SLOTS:
+        return [], f"slots: at most {MAX_SLOTS}"
+    slots.sort()
+    for before, after in pairwise(slots):
+        if after[0] < before[1]:
+            return [], f"slots: {before[0]}-{before[1]} and {after[0]}-{after[1]} overlap"
+    return slots, None
+
+
+def format_slots(slots: list[tuple[str, str]]) -> str:
+    """The clean text we store: '09:00-12:00, 14:00-17:00'."""
+    return ", ".join(f"{start}-{end}" for start, end in slots)
 
 
 def clean(body: dict) -> tuple[dict, str | None]:
@@ -53,6 +92,13 @@ def clean(body: dict) -> tuple[dict, str | None]:
             if owner_ai.arabic_field(**{key: text}):
                 return {}, owner_ai.NO_ARABIC
             out[key] = text
+    if "slots" in out:                             # store the cleaned, sorted version
+        slots, error = parse_slots(out["slots"])
+        if error:
+            return {}, error
+        out["slots"] = format_slots(slots)
+    if out.get("slots_on") and "slots" in out and not out["slots"]:
+        return {}, "slots: add at least one slot before turning this on"
     if any(k in body for k in POINT):              # both together; both empty clears the point
         raw = [str(body.get(k) if body.get(k) is not None else "").strip() for k in POINT]
         if raw == ["", ""]:

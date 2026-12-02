@@ -16,7 +16,9 @@ def test_defaults_are_zero(client):
     assert client.get("/api/settings/shop").get_json() == {"delivery_fee": 0, "free_over": 0, "min_order": 0,
                                                            "max_km": 0, "bucket_alert": 5,
                                                            "accepting": True, "closed_message": "",
-                                                           "shop_lat": None, "shop_lng": None}
+                                                           "shop_lat": None, "shop_lng": None,
+                                                       "slots_on": False,
+                                                       "slots": "09:00-12:00, 14:00-17:00, 18:00-20:00"}
 
 
 def test_bad_settings_are_rejected(client):

@@ -105,6 +105,11 @@
           <label class="fld">Max distance km<input id="s-km" placeholder="Empty = no limit" inputmode="decimal" autocomplete="off"/></label>
           <label class="fld">Bucket alert above<input id="s-buckets" placeholder="Buckets a customer holds" inputmode="numeric" autocomplete="off"/></label>
         </div>
+        <div class="card-title">Delivery time</div>
+        <label class="check"><input id="s-slots_on" type="checkbox"/> Let customers choose a delivery time</label>
+        <div class="fields">
+          <label class="fld wide">Time slots<input id="s-slots" maxlength="200" autocomplete="off" placeholder="09:00-12:00, 14:00-17:00, 18:00-20:00"/></label>
+        </div>
         <div id="s-msg" class="meta" style="min-height:16px"></div>
         <button class="btn full" type="button" onclick="saveSettings('s-msg')">Save delivery settings</button>
       </div>
@@ -396,6 +401,8 @@
       document.getElementById('s-buckets').value = s.bucket_alert;
       document.getElementById('s-open').checked = s.accepting;
       document.getElementById('s-closed').value = s.closed_message || '';
+      document.getElementById('s-slots_on').checked = s.slots_on;
+      document.getElementById('s-slots').value = s.slots || '';
       document.getElementById('s-lat').value = s.shop_lat ?? '';
       document.getElementById('s-lng').value = s.shop_lng ?? '';
       document.getElementById('s-where-hint').hidden = s.shop_lat != null && s.shop_lng != null;
@@ -457,6 +464,8 @@
         bucket_alert: document.getElementById('s-buckets').value,
         accepting: document.getElementById('s-open').checked,
         closed_message: document.getElementById('s-closed').value,
+        slots_on: document.getElementById('s-slots_on').checked,
+        slots: document.getElementById('s-slots').value,
         shop_lat: document.getElementById('s-lat').value,
         shop_lng: document.getElementById('s-lng').value,
       });
