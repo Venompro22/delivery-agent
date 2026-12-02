@@ -21,12 +21,36 @@
   <link rel="stylesheet" href="/static/css/ui.css?v={{ asset_v }}"/>
   <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css?v={{ asset_v }}"/>
   <style>
-    /* Shop location picker: small on phones, never steals the page scroll */
+    /* Products page: one section at a time (tabs), every field with its label above it */
+    .ptabs { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 14px; padding-bottom: 2px; scrollbar-width: none; }
+    .ptabs::-webkit-scrollbar { display: none; }
+    .ptab { flex: 1 0 auto; padding: 9px 14px; font-size: 14px; font-weight: 600; border-radius: 20px; cursor: pointer;
+            background: var(--surface); border: 1px solid var(--border); color: var(--text-2); white-space: nowrap; }
+    .ptab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .panel[hidden] { display: none; }
+    .card-title { font-size: 15px; font-weight: 700; margin: 0 0 2px; }
+    .card-hint { margin: 0 0 12px; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin-bottom: 12px; }
+    @media (min-width: 600px) { .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .fld { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); min-width: 0; }
+    .fld.wide { grid-column: 1 / -1; }
+    .fld input, .fld select { margin: 0; }
+    .fld select { width: 100%; padding: 11px; font-size: 16px; background: var(--surface); color: var(--text);
+                  border: 1px solid var(--border); border-radius: 8px; appearance: auto; }
+    .fld select:focus { outline: none; border-color: var(--accent); }
+    .check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text); margin-bottom: 12px; }
+    .check input { width: auto; margin: 0; }
+    .btn.full { width: 100%; padding: 11px; font-size: 14px; }
     .stock-line { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 6px; }
     .stock-btns { display: inline-flex; gap: 6px; }
     .stock-btns .btn { width: auto; padding: 4px 12px; }
     .stock-history { font-size: 12px; }
-    #shop-map { height: 220px; margin-top: 8px; border-radius: 12px; overflow: hidden; z-index: 0; }
+    /* Shop location picker: small on phones, never steals the page scroll */
+    #shop-map { height: 220px; margin: 8px 0; border-radius: 12px; overflow: hidden; z-index: 0; }
+    .plan-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0;
+                border-bottom: 1px solid var(--border); font-size: 14px; }
+    .plan-row:last-child { border-bottom: 0; }
+    .plan-row .btn { width: auto; padding: 4px 12px; }
   </style>
   <script src="/static/ui.js?v={{ asset_v }}" defer></script>
 </head>
@@ -38,80 +62,110 @@
       <a class="back" href="/">← Dashboard</a>
     </div>
 
-    <div class="order">
-      <input id="p-name" placeholder="Product name" maxlength="60" autocomplete="off"/>
-      <div class="coords" style="display:flex; gap:8px">
-        <input id="p-price" placeholder="Price ¥" inputmode="decimal" autocomplete="off"/>
-        <input id="p-unit" placeholder="Unit (optional) — e.g. bucket, box" maxlength="20" autocomplete="off"/>
-      </div>
-      <div class="coords" style="display:flex; gap:8px">
-        <input id="p-stock" placeholder="Stock (empty = not tracked)" inputmode="numeric" autocomplete="off"/>
-        <input id="p-low_at" placeholder="Low-stock alert at (default 5)" inputmode="numeric" autocomplete="off"/>
-      </div>
-      <div class="coords" style="display:flex; gap:8px; align-items:center">
-        <label class="meta" style="display:flex; gap:6px; align-items:center; flex:1">
-          <input id="p-returnable" type="checkbox" style="width:auto; margin:0"/> Returnable (empty bucket comes back)</label>
-        <input id="p-deposit" placeholder="Deposit ¥ (optional)" inputmode="decimal" autocomplete="off" style="flex:1"/>
-        <input id="p-cost" placeholder="Cost price ¥ (what you pay, optional)" inputmode="decimal" autocomplete="off" style="flex:1"/>
-      </div>
-      <div id="p-error" class="meta" style="color:var(--danger); min-height:16px"></div>
-      <button class="btn" style="width:100%; padding:11px; font-size:14px" onclick="addProduct()">Add product</button>
+    <div class="ptabs" role="tablist" aria-label="Products page sections">
+      <button class="ptab" role="tab" type="button" data-tab="products" aria-selected="true">Products</button>
+      <button class="ptab" role="tab" type="button" data-tab="delivery" aria-selected="false">Delivery</button>
+      <button class="ptab" role="tab" type="button" data-tab="shop" aria-selected="false">Shop</button>
+      {% if is_owner %}
+      <button class="ptab" role="tab" type="button" data-tab="tickets" aria-selected="false">Tickets</button>
+      {% endif %}
     </div>
 
-    <div class="order" style="margin-top:14px">
-      <b>Delivery</b>
-      <div style="display:flex; gap:8px; margin-top:10px">
-        <label class="meta" style="flex:1">Delivery fee ¥<input id="s-fee" inputmode="decimal" autocomplete="off"/></label>
-        <label class="meta" style="flex:1">Free over ¥ (0 = never)<input id="s-free" inputmode="decimal" autocomplete="off"/></label>
-        <label class="meta" style="flex:1">Minimum order ¥<input id="s-min" inputmode="decimal" autocomplete="off"/></label>
+    <!-- ===== Products: add a product + the list ===== -->
+    <section class="panel" id="tab-products" role="tabpanel">
+      <div class="order">
+        <div class="card-title">Add product</div>
+        <div class="fields">
+          <label class="fld wide">Product name<input id="p-name" placeholder="e.g. 桶装水" maxlength="60" autocomplete="off"/></label>
+          <label class="fld">Price ¥<input id="p-price" placeholder="16" inputmode="decimal" autocomplete="off"/></label>
+          <label class="fld">Unit (optional)<input id="p-unit" placeholder="bucket, box…" maxlength="20" autocomplete="off"/></label>
+          <label class="fld">Cost price ¥ (optional)<input id="p-cost" placeholder="What you pay" inputmode="decimal" autocomplete="off"/></label>
+          <label class="fld">Stock<input id="p-stock" placeholder="Empty = not tracked" inputmode="numeric" autocomplete="off"/></label>
+          <label class="fld">Low-stock alert at<input id="p-low_at" placeholder="5" inputmode="numeric" autocomplete="off"/></label>
+          <label class="fld">Deposit ¥ (optional)<input id="p-deposit" placeholder="0" inputmode="decimal" autocomplete="off"/></label>
+        </div>
+        <label class="check"><input id="p-returnable" type="checkbox"/> Returnable (empty bucket comes back)</label>
+        <div id="p-error" class="meta" style="color:var(--danger); min-height:16px"></div>
+        <button class="btn full" type="button" onclick="addProduct()">Add product</button>
       </div>
-      <div style="display:flex; gap:8px; margin-top:8px">
-        <label class="meta" style="flex:1">Max delivery distance km (empty = no limit)<input id="s-km" inputmode="decimal" autocomplete="off"/></label>
-        <label class="meta" style="flex:1">Bucket alert when a customer holds more than<input id="s-buckets" inputmode="numeric" autocomplete="off"/></label>
+      <div id="list" style="margin-top:14px"></div>
+    </section>
+
+    <!-- ===== Delivery: fees and limits ===== -->
+    <section class="panel" id="tab-delivery" role="tabpanel" hidden>
+      <div class="order">
+        <div class="card-title">Delivery fees</div>
+        <div class="fields">
+          <label class="fld">Delivery fee ¥<input id="s-fee" inputmode="decimal" autocomplete="off"/></label>
+          <label class="fld">Free delivery over ¥<input id="s-free" placeholder="0 = never" inputmode="decimal" autocomplete="off"/></label>
+          <label class="fld">Minimum order ¥<input id="s-min" inputmode="decimal" autocomplete="off"/></label>
+        </div>
+        <div class="card-title">Limits</div>
+        <div class="fields">
+          <label class="fld">Max distance km<input id="s-km" placeholder="Empty = no limit" inputmode="decimal" autocomplete="off"/></label>
+          <label class="fld">Bucket alert above<input id="s-buckets" placeholder="Buckets a customer holds" inputmode="numeric" autocomplete="off"/></label>
+        </div>
+        <div id="s-msg" class="meta" style="min-height:16px"></div>
+        <button class="btn full" type="button" onclick="saveSettings('s-msg')">Save delivery settings</button>
       </div>
-      <div class="meta" style="margin-top:10px"><b>Shop location</b> (the max distance is measured from here)</div>
-      <div id="s-where-hint" class="meta" style="color:var(--warn, #f59e0b)" hidden>Set your shop location. Until then the distance is measured from the default driver start.</div>
-      <div id="shop-map" role="application" aria-label="Shop location map: tap to set the shop location"></div>
-      <div class="meta" style="margin-top:4px">Tap the map or drag the pin. You can also type the coordinates.</div>
-      <div style="display:flex; gap:8px; align-items:center; margin-top:6px">
-        <input id="s-lat" placeholder="Latitude" inputmode="decimal" autocomplete="off" style="flex:1"/>
-        <input id="s-lng" placeholder="Longitude" inputmode="decimal" autocomplete="off" style="flex:1"/>
-        <button class="btn" type="button" style="width:auto; padding:9px 12px" onclick="shopHere()">Use my location</button>
+    </section>
+
+    <!-- ===== Shop: open / closed, location, public link (owner only; viewers keep the location card) ===== -->
+    <section class="panel" id="tab-shop" role="tabpanel" hidden>
+      <div class="order">
+        <div class="card-title">Shop page</div>
+        <label class="check"><input id="s-open" type="checkbox"/> Accepting orders on the shop page</label>
+        <div class="fields">
+          <label class="fld wide">Message when not accepting orders
+            <input id="s-closed" maxlength="200" autocomplete="off" placeholder="e.g. Closed today, back tomorrow at 9:00"/></label>
+        </div>
+        <div class="card-title">Shop location</div>
+        <div class="meta">The max delivery distance is measured from here. Tap the map or drag the pin.</div>
+        <div id="s-where-hint" class="meta" style="color:var(--warn, #f59e0b)" hidden>Set your shop location. Until then the distance is measured from the default driver start.</div>
+        <div id="shop-map" role="application" aria-label="Shop location map: tap to set the shop location"></div>
+        <div class="fields">
+          <label class="fld">Latitude<input id="s-lat" inputmode="decimal" autocomplete="off"/></label>
+          <label class="fld">Longitude<input id="s-lng" inputmode="decimal" autocomplete="off"/></label>
+        </div>
+        <button class="btn full" type="button" onclick="shopHere()" style="margin-bottom:8px">Use my location</button>
+        <div id="s-msg2" class="meta" style="min-height:16px"></div>
+        <button class="btn full" type="button" onclick="saveSettings('s-msg2')">Save shop settings</button>
       </div>
-      <label class="meta" style="display:flex; gap:8px; align-items:center; margin-top:8px">
-        <input id="s-open" type="checkbox" style="width:auto; margin:0"/> Accepting orders on the shop page</label>
-      <label class="meta" style="display:block; margin-top:8px">Message when not accepting orders
-        <input id="s-closed" maxlength="200" autocomplete="off" placeholder="e.g. Closed today, back tomorrow at 9:00"/></label>
-      <div id="s-msg" class="meta" style="min-height:16px"></div>
-      <button class="btn" style="width:100%; padding:11px; font-size:14px" onclick="saveSettings()">Save delivery settings</button>
-    </div>
+
+      {% if is_owner %}
+      <div class="order" style="margin-top:14px" id="shop-link">
+        <div class="card-title">Shop link</div>
+        <div class="meta card-hint">New customers order here without an account. You accept each order on the Orders page.</div>
+        <div style="display:flex; gap:8px; align-items:center">
+          <input id="shop-url" readonly style="flex:1; margin:0"/>
+          <button class="btn" type="button" style="width:auto; padding:9px 14px" onclick="ui.copy(document.getElementById('shop-url').value, {done: 'Copied'})">Copy</button>
+        </div>
+        <img src="/api/shop/qr.png" alt="QR code of the shop link" width="180" height="180" style="display:block; margin:12px auto 6px; background:#fff; border-radius:8px"/>
+        <a class="btn" href="/api/shop/qr.png?download=1" download="shop-qr.png" style="display:block; text-align:center; padding:10px">Download QR code</a>
+      </div>
+      {% endif %}
+    </section>
 
     {% if is_owner %}
-    <div class="order" style="margin-top:14px" id="ticket-plans">
-      <b>Ticket plans</b>
-      <div id="plans-list" class="meta" style="margin-top:8px"></div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px">
-        <input id="tp-name" placeholder="Plan name" maxlength="40" autocomplete="off" style="flex:2; min-width:120px"/>
-        <select id="tp-product_id" style="flex:2; min-width:120px"></select>
-        <input id="tp-tickets" placeholder="Number of tickets" inputmode="numeric" autocomplete="off" style="flex:1; min-width:80px"/>
-        <input id="tp-price" placeholder="Price ¥" inputmode="decimal" autocomplete="off" style="flex:1; min-width:80px"/>
+    <!-- ===== Tickets: prepaid plans (e.g. 10 × 桶装水 for ¥160) ===== -->
+    <section class="panel" id="tab-tickets" role="tabpanel" hidden>
+      <div class="order" id="ticket-plans">
+        <div class="card-title">New ticket plan</div>
+        <div class="meta card-hint">A customer pays once and gets several deliveries, e.g. 10 × 桶装水 for ¥160.</div>
+        <div class="fields">
+          <label class="fld wide">Plan name<input id="tp-name" placeholder="e.g. 10 buckets" maxlength="40" autocomplete="off"/></label>
+          <label class="fld wide">Product<select id="tp-product_id"><option value="">Choose a product</option></select></label>
+          <label class="fld">Number of tickets<input id="tp-tickets" placeholder="10" inputmode="numeric" autocomplete="off"/></label>
+          <label class="fld">Price ¥<input id="tp-price" placeholder="160" inputmode="decimal" autocomplete="off"/></label>
+        </div>
+        <button class="btn full" type="button" onclick="addPlan()">Add plan</button>
       </div>
-      <button class="btn" style="width:100%; padding:10px; margin-top:8px" type="button" onclick="addPlan()">Add plan</button>
-    </div>
-
-    <div class="order" style="margin-top:14px" id="shop-link">
-      <b>Shop link</b>
-      <div class="meta" style="margin-top:6px">New customers order here without an account. You accept each order on the Orders page.</div>
-      <div style="display:flex; gap:8px; align-items:center; margin-top:10px">
-        <input id="shop-url" readonly style="flex:1"/>
-        <button class="btn" type="button" style="width:auto; padding:9px 14px" onclick="ui.copy(document.getElementById('shop-url').value, {done: 'Copied'})">Copy</button>
+      <div class="order" style="margin-top:14px">
+        <div class="card-title">Plans</div>
+        <div id="plans-list"></div>
       </div>
-      <img src="/api/shop/qr.png" alt="QR code of the shop link" width="180" height="180" style="display:block; margin:12px auto 6px; background:#fff; border-radius:8px"/>
-      <a class="btn" href="/api/shop/qr.png?download=1" download="shop-qr.png" style="display:block; text-align:center; padding:10px">Download QR code</a>
-    </div>
+    </section>
     {% endif %}
-
-    <div id="list" style="margin-top:14px"></div>
   </div>
 
   <!-- Edit product: all fields at once; server errors appear under their field -->
@@ -393,8 +447,8 @@
     }
     const shopUrl = document.getElementById('shop-url');
     if (shopUrl) shopUrl.value = location.origin + '/shop';
-    async function saveSettings() {
-      const msg = document.getElementById('s-msg');
+    async function saveSettings(msgId) {
+      const msg = document.getElementById(msgId || 's-msg');
       const data = await send('/api/settings/shop', 'PUT', {
         delivery_fee: document.getElementById('s-fee').value,
         free_over: document.getElementById('s-free').value,
@@ -411,6 +465,7 @@
       msg.style.color = 'var(--ok)';
       setTimeout(() => { msg.textContent = ''; }, 2000);
       loadSettings();
+    }
 
     // 🎫 Ticket plans: e.g. 10 tickets of 桶装水 for ¥160; on / off
     async function loadPlans() {
@@ -418,11 +473,15 @@
       if (!box) return;
       const d = await (await fetch('/api/ticket-plans')).json();
       if (!d.ok) return;
-      box.innerHTML = d.plans.map(p => `<div class="stock-line"><span>${esc(p.name)} · ${esc(p.product)} ×${p.tickets} · ${yuan(p.price)}</span>
-        <button class="btn ${p.active ? '' : 'pay'}" type="button" style="width:auto; padding:4px 12px"
-          onclick="togglePlan('${esc(p.id)}', ${!p.active})">${p.active ? 'Active' : 'Inactive'}</button></div>`).join('');
+      box.innerHTML = d.plans.map(p => `<div class="plan-row"><span><b>${esc(p.name)}</b> · ${esc(p.product)} ×${p.tickets} · ${yuan(p.price)}</span>
+        <button class="btn ${p.active ? '' : 'pay'}" type="button"
+          onclick="togglePlan('${esc(p.id)}', ${!p.active})">${p.active ? 'Active' : 'Inactive'}</button></div>`).join('')
+        || '<div class="meta">No ticket plans yet.</div>';
       const sel = document.getElementById('tp-product_id');
-      sel.innerHTML = products.filter(p => p.active).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+      const chosen = sel.value;
+      sel.innerHTML = '<option value="">Choose a product</option>' +
+        products.filter(p => p.active).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+      sel.value = chosen;
     }
     async function togglePlan(id, active) {
       if (await send(`/api/ticket-plans/${id}`, 'PUT', {active})) loadPlans();
@@ -442,8 +501,20 @@
       ['tp-name', 'tp-tickets', 'tp-price'].forEach(id => document.getElementById(id).value = '');
       loadPlans();
     }
-    }
     loadSettings();
+
+    function showTab(name) {
+      const btn = document.querySelector(`.ptab[data-tab="${name}"]`);
+      if (!btn) name = 'products';
+      document.querySelectorAll('.ptab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+      document.querySelectorAll('.panel').forEach(el => { el.hidden = el.id !== 'tab-' + name; });
+      if (name === 'shop') setTimeout(() => shopMap.invalidateSize(), 0);   // the map was drawn while hidden
+      try { localStorage.setItem('products-tab', name); } catch (e) { /* storage blocked: fine */ }
+    }
+    document.querySelectorAll('.ptab').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+    let firstTab = location.hash.slice(1);
+    if (!firstTab) { try { firstTab = localStorage.getItem('products-tab') || ''; } catch (e) { firstTab = ''; } }
+    showTab(firstTab || 'products');
 
     document.getElementById('p-unit').addEventListener('keydown', e => { if (e.key === 'Enter') addProduct(); });
     load();
