@@ -259,6 +259,9 @@ def security_headers(resp):
         "base-uri 'self'; "
         "frame-ancestors 'none'"
     )
+    if request.path == "/map3d":                      # Gaode's 3D map needs its own sources (routes/map3d.py)
+        from routes.map3d import MAP3D_CSP
+        resp.headers["Content-Security-Policy"] = MAP3D_CSP
     resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)"
     return resp
 
@@ -768,6 +771,7 @@ import routes.shop  # noqa: E402,F401 - public /shop page for guest orders
 import routes.subscriptions  # noqa: E402,F401 - repeat orders
 import routes.buckets  # noqa: E402,F401 - empty buckets (押桶)
 import routes.tickets  # noqa: E402,F401 - water tickets (水票)
+import routes.map3d  # noqa: E402,F401 - 3D map (Gaode JS API)
 import routes.profit  # noqa: E402,F401 - profit and expenses
 
 # After a restart or deploy, rebuild the live trails from driver_points (tests call it themselves,

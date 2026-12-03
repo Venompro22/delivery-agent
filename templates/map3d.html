@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta name="google" content="notranslate"/>
+  <meta charset="utf-8"/>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg?v={{ asset_v }}"/>
+  <link rel="manifest" href="/manifest.webmanifest"/>
+  <meta name="theme-color" content="#1f5fd6"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>3D map - 智送管家</title>
+  <link rel="stylesheet" href="/static/vendor/inter/inter.css?v={{ asset_v }}" media="print"/>
+  <link rel="stylesheet" href="/static/pro.css?v={{ asset_v }}"/>
+  <link rel="stylesheet" href="/static/css/theme.css?v={{ asset_v }}"/>
+  <link rel="stylesheet" href="/static/css/map3d.css?v={{ asset_v }}"/>
+</head>
+<body class="app map3d">
+  <div id="map3d" data-key="{{ amap_key }}" data-shop="{{ shop|tojson|forceescape }}" data-shop-set="{{ '1' if shop_set else '0' }}"></div>
+
+  <header class="m3-top">
+    <a class="m3-back" href="/">← Dashboard</a>
+    <h1>3D map</h1>
+    <span class="lang-slot" data-lang-slot></span>
+  </header>
+
+  <div class="m3-panel">
+    <div class="m3-legend">
+      <span><i class="dot shop"></i>Shop</span>
+      <span><i class="dot open"></i>Open order</span>
+      <span><i class="dot req"></i>Waiting to accept</span>
+      <span><i class="dot drv"></i>Driver</span>
+    </div>
+    <div class="m3-btns">
+      <button type="button" id="m3-view">2D</button>
+      <button type="button" id="m3-spin">Rotate</button>
+      <button type="button" id="m3-home">Center</button>
+    </div>
+    <div class="m3-count" id="m3-count"></div>
+  </div>
+
+  {% if not amap_key %}
+  <div class="m3-msg">
+    <b>The 3D map needs a Gaode key.</b>
+    <p>Add <code>AMAP_KEY</code> and <code>AMAP_SECURITY</code> in Render → Environment, then reload this page.</p>
+  </div>
+  {% endif %}
+
+  <script src="/static/font-load.js?v={{ asset_v }}"></script>
+  <script src="/static/map3d.js?v={{ asset_v }}"></script>
+  <script src="/static/i18n.js?v={{ asset_v }}"></script>
+  <script src="/static/pro.js?v={{ asset_v }}"></script>
+</body>
+</html>
