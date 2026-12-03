@@ -37,13 +37,21 @@ def amap_key() -> str:
     return os.environ.get("AMAP_KEY", "").strip()
 
 
+# Who sees what: the owner the whole shop, a driver their own route, a customer their own delivery.
+# Each mode reads only the API that role already has (/api/orders, /api/route, /api/me/live).
+MODES = {"owner": ("owner", "/", "Dashboard"), "viewer": ("owner", "/", "Dashboard"),
+         "driver": ("driver", "/driver", "Driver"), "customer": ("customer", "/me", "My orders")}
+
+
 @core.app.route("/map3d")
-@core.owner_required
+@core.login_required
 def map3d_page():
+    mode, back_url, back_label = MODES.get(core.current_role(), MODES["driver"])
     s = core.settings_store().all()
     point = settings.shop_point(s)
     lat, lng = point or (core.driver.lat, core.driver.lng)
-    return render_template("map3d.html", amap_key=amap_key(), shop=[lat, lng], shop_set=point is not None)
+    return render_template("map3d.html", amap_key=amap_key(), shop=[lat, lng], shop_set=point is not None,
+                           mode=mode, back_url=back_url, back_label=back_label)
 
 
 @core.app.route("/_AMapService/<path:sub>")

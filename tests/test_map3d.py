@@ -1,6 +1,7 @@
 """3D map (Gaode JS API): owner page, its own CSP, and the proxy that adds the security code
 on the server so the browser never sees it."""
-from conftest import login
+from conftest import login, login_driver
+from test_customer_ordering import as_customer
 from routes import map3d
 
 
@@ -9,13 +10,28 @@ class FakeResp:
         self.content, self.status_code, self.headers = b'{"status":"1"}', 200, {"Content-Type": "application/json"}
 
 
-def test_page_is_owner_only_and_says_when_the_key_is_missing(client, monkeypatch):
+def test_page_needs_a_login_and_says_when_the_key_is_missing(client, monkeypatch):
     monkeypatch.delenv("AMAP_KEY", raising=False)
     assert client.get("/map3d").status_code in (302, 401, 403)
     login(client, "owner-pass")
     r = client.get("/map3d")
     html = r.get_data(as_text=True)
     assert r.status_code == 200 and "needs a Gaode key" in html and 'data-key=""' in html
+    assert 'data-role="owner"' in html and 'href="/"' in html
+
+
+def test_driver_and_customer_get_their_own_view(client, monkeypatch):
+    monkeypatch.setenv("AMAP_KEY", "public-web-key")
+    login_driver(client)
+    html = client.get("/map3d").get_data(as_text=True)
+    assert 'data-role="driver"' in html and 'href="/driver"' in html
+    assert 'href="/map3d"' in client.get("/driver").get_data(as_text=True)          # the 3D button
+    client.post("/logout")
+    as_customer(client)
+    r = client.get("/map3d")
+    assert r.status_code == 200 and 'data-role="customer"' in r.get_data(as_text=True)   # allowed for customers
+    assert 'href="/map3d"' in client.get("/me").get_data(as_text=True)
+    assert client.get("/api/orders").status_code in (302, 401, 403)                 # still only their own data
 
 
 def test_page_with_a_key_gets_gaode_in_its_csp_and_never_the_secret(client, monkeypatch):

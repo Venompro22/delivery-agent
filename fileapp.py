@@ -533,7 +533,7 @@ def _viewer_may_write() -> bool:
 
 
 CUSTOMER_ALLOWED = ("/me", "/try/", "/api/me/", "/api/products", "/track/", "/api/track/", "/static/", "/logout",
-                    "/manifest.webmanifest", "/sw.js")
+                    "/manifest.webmanifest", "/sw.js", "/map3d", "/_AMapService/")
 
 
 @app.before_request
