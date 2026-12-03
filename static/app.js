@@ -2,19 +2,25 @@
 (function () {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // The card under the pointer leans toward it, like a real object
-  if (!reduce && window.matchMedia('(pointer: fine)').matches) {
+  // The card under the pointer leans toward it, like a real object (theme.css reads --rx / --ry / --lift).
+  // Desktop mouse only; never on cards with a map (clicks must land) or inside dialogs.
+  if (!reduce && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    const SEL = '.order, .stat, .kpi, .count, .chart-box, .card, .me-card, .me-order';
+    const MAX = 5;                                   // degrees, for a ~300px card; wide cards lean less
+    let card = null;
+    const reset = c => ['--rx', '--ry'].forEach(v => c.style.removeProperty(v));
     document.addEventListener('pointermove', e => {
-      const el = e.target.closest && e.target.closest('.stat, .kpi, .count, .me-card');
-      document.querySelectorAll('.tilting').forEach(x => {
-        if (x !== el) { x.classList.remove('tilting'); x.style.transform = ''; }
-      });
-      if (!el) return;
-      const r = el.getBoundingClientRect();
+      const c = e.target.closest ? e.target.closest(SEL) : null;
+      if (card && card !== c) reset(card);
+      card = c && !c.querySelector('.leaflet-container') && !c.closest('dialog') ? c : null;
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      const max = MAX * Math.min(1, 300 / r.width);
       const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
-      el.classList.add('tilting');
-      el.style.transform = `perspective(700px) rotateX(${(-y * 8).toFixed(2)}deg) rotateY(${(x * 10).toFixed(2)}deg) translateY(-3px)`;
-    });
+      card.style.setProperty('--ry', (x * max).toFixed(2) + 'deg');
+      card.style.setProperty('--rx', (-y * max).toFixed(2) + 'deg');
+    }, { passive: true });
+    document.addEventListener('pointerleave', () => { if (card) reset(card); card = null; });
   }
   if (reduce) return;
 
