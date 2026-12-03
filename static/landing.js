@@ -1,4 +1,5 @@
-// Landing page: 3D tilt that follows the pointer, fade-in on scroll, show/hide password.
+// Landing page: 3D city behind the hero, 3D tilt that follows the pointer, fade-in on scroll,
+// show/hide password.
 (function () {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
@@ -54,4 +55,20 @@ document.querySelectorAll('.eye').forEach(btn => btn.addEventListener('click', (
     meter.dataset.score = v ? score : '';
     meter.querySelector('.meter-label').textContent = v ? labels[score] : '';
   });
+})();
+
+// The 3D city behind the hero (static/city3d.js + three.js): loaded after the page is ready, and only
+// with WebGL and without data saver. Reduced motion: one still frame. Any failure: the page stays as it was.
+(function () {
+  const host = document.querySelector('.city');
+  if (!host) return;
+  if (navigator.connection && navigator.connection.saveData) return;
+  try {
+    const c = document.createElement('canvas');
+    if (!(c.getContext('webgl2') || c.getContext('webgl'))) return;
+  } catch (e) { return; }
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const start = () => import(host.dataset.src).then(m => m.mount(host, { still })).catch(() => {});
+  if ('requestIdleCallback' in window) requestIdleCallback(start, { timeout: 1500 });
+  else setTimeout(start, 400);
 })();
