@@ -1,0 +1,89 @@
+/* ==========================================================================
+   3D look for the whole app (every page loads this file last).
+   Buttons are real keys: lit from above, a solid edge underneath, they rise on hover,
+   go down when pressed, and a light sweeps across them. Each button keeps its own colour:
+   the gloss and the sweep are layers on top (::before / ::after), never a new background.
+   ========================================================================== */
+:root { --key-edge: rgba(0, 0, 0, .42); --key-shadow: rgba(0, 0, 0, .30); }
+
+/* ---------- Which elements are keys ---------- */
+:is(.btn, .ui-btn, .gps-btn, .ptab, .tab, .cta, .cta-ghost, .lp-login-link, .mp-btn, .m3-btns button, .q-row button,
+    .dlg-actions button),
+button:not(.eye):not(.icon-btn):not(.ptab):not(.tab):not(.leaflet-container *):not(.amap-maps *):not(.amap-controls *) {
+  position: relative; isolation: isolate; overflow: hidden;
+  transform: translateY(0);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(0, 0, 0, .18),
+              0 3px 0 var(--key-edge), 0 6px 14px var(--key-shadow);
+  transition: transform .14s cubic-bezier(.2, .8, .3, 1.25), box-shadow .14s ease, filter .15s ease;
+}
+/* Gloss: light at the top, a little shade at the bottom */
+:is(.btn, .ui-btn, .gps-btn, .ptab, .tab, .cta, .cta-ghost, .lp-login-link, .mp-btn, .m3-btns button, .q-row button,
+    .dlg-actions button)::before,
+button:not(.eye):not(.icon-btn):not(.ptab):not(.tab):not(.leaflet-container *):not(.amap-maps *):not(.amap-controls *)::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, .03) 46%, rgba(0, 0, 0, .10));
+}
+/* Light sweep (moves across on hover) */
+:is(.btn, .ui-btn, .gps-btn, .ptab, .tab, .cta, .cta-ghost, .lp-login-link, .mp-btn, .m3-btns button, .q-row button,
+    .dlg-actions button)::after,
+button:not(.eye):not(.icon-btn):not(.ptab):not(.tab):not(.leaflet-container *):not(.amap-maps *):not(.amap-controls *)::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .30) 48%, transparent 66%);
+  transform: translateX(-130%); transition: transform .65s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(.btn, .ui-btn, .gps-btn, .ptab, .tab, .cta, .cta-ghost, .lp-login-link, .mp-btn, .m3-btns button, .q-row button,
+      .dlg-actions button):hover:not(:disabled),
+  button:not(.eye):not(.icon-btn):not(.ptab):not(.tab):not(.leaflet-container *):not(.amap-maps *):not(.amap-controls *):hover:not(:disabled) {
+    transform: translateY(-2px); filter: brightness(1.07);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 -1px 0 rgba(0, 0, 0, .18),
+                0 5px 0 var(--key-edge), 0 12px 24px var(--key-shadow);
+  }
+  :is(.btn, .ui-btn, .gps-btn, .ptab, .tab, .cta, .cta-ghost, .lp-login-link, .mp-btn, .m3-btns button, .q-row button,
+      .dlg-actions button):hover::after,
+  button:not(.eye):not(.icon-btn):not(.ptab):not(.tab):not(.leaflet-container *):not(.amap-maps *):not(.amap-controls *):hover::after {
+    transform: translateX(130%);
+  }
+}
+/* Pressed: the key goes down onto its edge */
+:is(.btn, .ui-btn, .gps-btn, .ptab, .tab, .cta, .cta-ghost, .lp-login-link, .mp-btn, .m3-btns button, .q-row button,
+    .dlg-actions button):active:not(:disabled),
+button:not(.eye):not(.icon-btn):not(.ptab):not(.tab):not(.leaflet-container *):not(.amap-maps *):not(.amap-controls *):active:not(:disabled) {
+  transform: translateY(3px); filter: brightness(.97); transition-duration: .06s;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), inset 0 2px 6px rgba(0, 0, 0, .28),
+              0 0 0 var(--key-edge), 0 2px 4px var(--key-shadow);
+}
+:is(.btn, .ui-btn, .mp-btn, .cta):disabled, button:disabled { box-shadow: 0 1px 0 var(--key-edge); }
+
+/* ---------- Dashboard page tiles: lean back, icon floats up ---------- */
+.tabs a { transform-style: preserve-3d; transition: transform .22s cubic-bezier(.2, .8, .3, 1.3), box-shadow .22s ease, color .2s;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 4px 0 rgba(0, 0, 0, .35), 0 10px 20px rgba(0, 0, 0, .28); }
+.tabs a svg { transition: transform .28s cubic-bezier(.2, .8, .3, 1.5), color .2s; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .45)); }
+@media (hover: hover) and (pointer: fine) {
+  .tabs a:hover { transform: perspective(500px) rotateX(10deg) translateY(-3px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 7px 0 rgba(0, 0, 0, .35), 0 18px 30px rgba(0, 0, 0, .35), 0 0 0 1px rgba(96, 165, 250, .35); }
+  .tabs a:hover svg { transform: translateY(-4px) scale(1.15); color: #93c5fd; }
+}
+.tabs a:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, .35), 0 3px 6px rgba(0, 0, 0, .3); }
+
+/* ---------- Dialogs open like a card tipping forward ---------- */
+dialog[open] { animation: dlg-3d-in .34s cubic-bezier(.2, .8, .3, 1.15) both; transform-origin: 50% 100%; }
+@keyframes dlg-3d-in { from { opacity: 0; transform: perspective(900px) rotateX(-16deg) translateY(18px) scale(.96); } }
+dialog[open]::backdrop { animation: dlg-fade .3s ease both; }
+@keyframes dlg-fade { from { opacity: 0; } }
+
+/* ---------- Fields: carved in, a soft glowing ring when you type ---------- */
+:is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea):focus {
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .35), 0 0 0 3px rgba(59, 130, 246, .28), 0 6px 18px rgba(59, 130, 246, .18);
+}
+
+/* ---------- Badges and chips sit slightly raised ---------- */
+:is(.badge, .money, .mp-chip, .chip-float) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), 0 2px 6px rgba(0, 0, 0, .22); }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.btn, .ui-btn, .gps-btn, .ptab, .tab, .cta, .cta-ghost, .lp-login-link, .mp-btn, .tabs a, .tabs a svg),
+  button { transform: none !important; transition: none !important; }
+  :is(.btn, .ui-btn, .gps-btn, .ptab, .tab, .cta, .cta-ghost, .lp-login-link, .mp-btn)::after, button::after { display: none; }
+  dialog[open], dialog[open]::backdrop { animation: none; }
+}
