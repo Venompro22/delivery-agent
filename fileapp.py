@@ -262,6 +262,8 @@ def security_headers(resp):
     if request.path == "/map3d":                      # Gaode's 3D map needs its own sources (routes/map3d.py)
         from routes.map3d import MAP3D_CSP
         resp.headers["Content-Security-Policy"] = MAP3D_CSP
+        # Gaode checks the key against the domain whitelist from the Referer: send the origin (never the path)
+        resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)"
     return resp
 

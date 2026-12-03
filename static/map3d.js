@@ -13,8 +13,11 @@
 
   window._AMapSecurityConfig = { serviceHost: location.origin + '/_AMapService' };
   const s = document.createElement('script');
-  s.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(key) + '&plugin=AMap.ControlBar';
-  s.onload = start;
+  // Gaode calls back when the whole API is ready (the first script is only a loader)
+  window.__m3ready = start;
+  s.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(key) +
+          '&plugin=AMap.ControlBar&callback=__m3ready';
+  s.referrerPolicy = 'strict-origin-when-cross-origin';   // Gaode checks the domain whitelist
   s.onerror = () => fail();
   document.head.appendChild(s);
 

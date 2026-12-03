@@ -26,6 +26,7 @@ def test_page_with_a_key_gets_gaode_in_its_csp_and_never_the_secret(client, monk
     html = r.get_data(as_text=True)
     assert 'data-key="public-web-key"' in html and "very-secret-code" not in html
     assert "https://webapi.amap.com" in r.headers["Content-Security-Policy"]
+    assert r.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"     # whitelist check needs it
     other = client.get("/orders").headers["Content-Security-Policy"]
     assert "webapi.amap.com" not in other and "unsafe-eval" not in other         # only the map page is relaxed
 
