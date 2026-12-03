@@ -33,7 +33,7 @@
     if (!window.AMap) return fail();
     const center = [shop[1], shop[0]];                      // Gaode wants [lng, lat]
     const map = new AMap.Map('map3d', {
-      viewMode: '3D', pitch: 55, rotation: -20, zoom: 16, center,
+      viewMode: '3D', pitch: 60, rotation: -20, zoom: 17.2, center,     // 3D buildings show from zoom 17
       mapStyle: 'amap://styles/darkblue', showBuildingBlock: true, buildingAnimation: true,
       terrain: false, showLabel: true,
     });
@@ -91,7 +91,7 @@
     let flat = false;
     view.onclick = () => {
       flat = !flat;
-      map.setPitch(flat ? 0 : 55, true);
+      map.setPitch(flat ? 0 : 60, true);
       view.textContent = flat ? '3D' : '2D';
     };
     const spinBtn = document.getElementById('m3-spin');
@@ -102,6 +102,6 @@
       const turn = () => { map.setRotation((map.getRotation() + 0.15) % 360, true); spin = requestAnimationFrame(turn); };
       spin = requestAnimationFrame(turn);
     };
-    document.getElementById('m3-home').onclick = () => map.setZoomAndCenter(16, center, false, 600);
+    document.getElementById('m3-home').onclick = () => map.setZoomAndCenter(17.2, center, false, 600);
   }
 })();
