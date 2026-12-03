@@ -72,3 +72,30 @@ document.querySelectorAll('.eye').forEach(btn => btn.addEventListener('click', (
   if ('requestIdleCallback' in window) requestIdleCallback(start, { timeout: 1500 });
   else setTimeout(start, 400);
 })();
+
+// Landing, login and sign-up: cards lean toward the pointer (desktop only). The login box leans less,
+// and stays still while you type in it.
+(function () {
+  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const SEL = '.feature, .how li, .landing .card';
+  let card = null;
+  const reset = c => ['--rx', '--ry'].forEach(v => c.style.removeProperty(v));
+  document.addEventListener('pointermove', e => {
+    const c = e.target.closest ? e.target.closest(SEL) : null;
+    if (card && card !== c) reset(card);
+    card = c;
+    if (!c) return;
+    if (c.matches('.card') && c.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
+      reset(c);
+      return;
+    }
+    const r = c.getBoundingClientRect();
+    const max = c.matches('.card') ? 4 : 9;
+    const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+    c.style.setProperty('--ry', (x * max).toFixed(2) + 'deg');
+    c.style.setProperty('--rx', (-y * max).toFixed(2) + 'deg');
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => { if (card) reset(card); card = null; });
+  document.addEventListener('focusin', e => { const c = e.target.closest && e.target.closest('.landing .card'); if (c) reset(c); });
+})();
