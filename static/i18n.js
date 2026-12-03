@@ -90,6 +90,8 @@
     "Median time": "中位时长", "minutes per order": "分钟/单",
     "On time": "准时率", "of promised orders": "占承诺订单",
     "Deliveries — last 7 days": "近 7 天送达量", "Busiest hours": "最忙时段",
+    "Busy times in 3D — last 4 weeks": "3D 繁忙时段 · 近 4 周", "Where orders go — 3D": "订单分布 · 3D",
+    "Delivery time": "配送时间", "Let customers choose a delivery time": "让顾客选择配送时间", "Time slots": "可选时段",
     "Dim": "暗色", "Light": "浅色", "Satellite": "卫星",
     "Add order manually": "手动添加订单",
     "Drivers: phone + password · Owner: password only": "司机：手机号+密码 · 店主：只填密码",

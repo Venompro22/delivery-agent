@@ -12,7 +12,7 @@
     document.addEventListener('pointermove', e => {
       const c = e.target.closest ? e.target.closest(SEL) : null;
       if (card && card !== c) reset(card);
-      card = c && !c.querySelector('.leaflet-container') && !c.closest('dialog') ? c : null;
+      card = c && !c.matches('.box-3d') && !c.querySelector('.leaflet-container, .box-3d') && !c.closest('dialog') ? c : null;
       if (!card) return;
       const r = card.getBoundingClientRect();
       const max = MAX * Math.min(1, 300 / r.width);

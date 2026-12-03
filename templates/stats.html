@@ -14,13 +14,6 @@
   <script src="/static/pwa.js?v={{ asset_v }}" defer></script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>Stats - 智送管家</title>
-  <section class="quiet-wrap">
-    <div class="chart-box quiet-box">
-      <h3>Customers to bring back</h3>
-      <div id="quiet"></div>
-    </div>
-  </section>
-  <script src="/static/quiet.js?v={{ asset_v }}"></script>
 
   <script src="/static/font-load.js?v={{ asset_v }}"></script>
   <script src="/static/vendor/chart.umd.min.js?v={{ asset_v }}"></script>
@@ -81,6 +74,12 @@
       <div class="chart"><h3>Deliveries — last 7 days</h3><div class="chart-box"><canvas id="chart-days"></canvas></div></div>
       <div class="chart"><h3>Busiest hours</h3><div class="chart-box"><canvas id="chart-hours"></canvas></div></div>
     </div>
+
+    <!-- 3D views (static/stats3d.js): three.js loads when they scroll into view -->
+    <div class="charts charts-3d">
+      <div class="chart"><h3>Busy times in 3D — last 4 weeks</h3><div class="chart-box box-3d" id="s3d-week"></div></div>
+      <div class="chart"><h3>Where orders go — 3D</h3><div class="chart-box box-3d" id="s3d-map"></div></div>
+    </div>
   </div>
 
   <div class="wrap-drivers">
@@ -95,6 +94,14 @@
     <h2 class="section">Low stock</h2>
     <div id="low-stock" class="hint"></div>
   </div>
+  <section class="quiet-wrap">
+    <div class="chart-box quiet-box">
+      <h3>Customers to bring back</h3>
+      <div id="quiet"></div>
+    </div>
+  </section>
+  <script src="/static/quiet.js?v={{ asset_v }}"></script>
+
   <!-- Add expense: one dialog with every field; server errors appear under their field -->
   <dialog id="exp-dlg" class="ui-dlg exp-dlg" aria-labelledby="exp-title">
     <form id="exp-form" method="dialog" novalidate>
@@ -114,6 +121,7 @@
     </form>
   </dialog>
   <script src="/static/stats.js?v={{ asset_v }}"></script>
+  <script type="module" src="/static/stats3d.js?v={{ asset_v }}"></script>
   <script src="/static/i18n.js?v={{ asset_v }}"></script>
   <script src="/static/pro.js?v={{ asset_v }}"></script>
   <script src="/static/app.js?v={{ asset_v }}"></script>

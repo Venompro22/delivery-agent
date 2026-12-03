@@ -6,11 +6,13 @@ from eta_model import EtaModel, legs_from_orders
 from flask import jsonify, render_template, has_request_context
 from models import OrderStatus
 import json
+import math
 import optimizer as _optimizer_mod
 import statistics
 import time
 
 import fileapp as core
+import settings
 import stock
 
 
@@ -19,6 +21,42 @@ import stock
 def api_stats():
     """📊 Numbers for the stats page."""
     return jsonify(core.stats_data())
+
+
+@core.app.route("/api/stats/3d")
+@core.owner_required
+def api_stats_3d():
+    """Numbers for the 3D views on the stats page."""
+    return jsonify(stats_3d())
+
+
+CELL_KM = 0.25          # 3D map: orders are counted in 250 m squares
+MAX_KM = 8              # farther than this from the shop is left out of the 3D map
+WEEKS_3D = 4
+
+
+def stats_3d() -> dict:
+    """Delivered orders of the last 4 weeks: by weekday (Monday first) x hour, and where they went,
+    counted in CELL_KM squares around the shop (km east, km south: the way a map is drawn)."""
+    since = time.time() - WEEKS_3D * 7 * 86400
+    grid = [[0] * 24 for _ in range(7)]
+    s = core.settings_store().all()
+    point = settings.shop_point(s)
+    lat0, lng0 = point or (core.driver.lat, core.driver.lng)
+    km_x = 111.32 * math.cos(math.radians(lat0))
+    cells: dict = {}
+    for o in core.orders_for_request():
+        if o.status != OrderStatus.DELIVERED or not o.delivered_at or o.delivered_at < since:
+            continue
+        done = datetime.fromtimestamp(o.delivered_at)
+        grid[done.weekday()][done.hour] += 1
+        x, z = (o.lng - lng0) * km_x, (lat0 - o.lat) * 110.57
+        if abs(x) <= MAX_KM and abs(z) <= MAX_KM:
+            key = (round(x / CELL_KM), round(z / CELL_KM))
+            cells[key] = cells.get(key, 0) + 1
+    return {"grid": grid, "total": sum(map(sum, grid)), "weeks": WEEKS_3D, "cell_km": CELL_KM,
+            "cells": [[round(i * CELL_KM, 3), round(j * CELL_KM, 3), n] for (i, j), n in sorted(cells.items())],
+            "shop_set": point is not None}
 
 
 def stats_data() -> dict:

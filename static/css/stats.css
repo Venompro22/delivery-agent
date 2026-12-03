@@ -53,3 +53,13 @@ body { font-family: -apple-system, "Segoe UI", sans-serif; margin: 0; background
   background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
 }
 .exp-dlg .invalid { border-color: var(--danger, #e5484d); }
+
+/* 3D views (stats3d.js): drag to turn; vertical swipes still scroll the page on phones */
+.box-3d { height: 320px; overflow: hidden; border-radius: 10px; touch-action: pan-y; }
+.s3d-canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.s3d-canvas:active { cursor: grabbing; }
+.s3d-note { position: absolute; left: 10px; bottom: 8px; font-size: 12px; color: var(--text-2, #64748b); pointer-events: none; }
+.s3d-tip { position: absolute; padding: 5px 9px; border-radius: 8px; background: rgba(15, 23, 42, .92);
+  border: 1px solid rgba(255, 255, 255, .12); color: #f8fafc; font-size: 12px; font-weight: 600; white-space: nowrap;
+  pointer-events: none; transform: translateX(-50%); }
+@media (max-width: 700px) { .box-3d { height: 280px; } }
