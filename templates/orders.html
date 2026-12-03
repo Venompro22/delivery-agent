@@ -278,6 +278,7 @@
             <b>${esc(o.name)}</b>
             ${money(o)}
             <span class="badge ${o.status}">${o.status}</span>
+            ${slotBadge(o)}
           </div>
           <div class="meta">${o.created}${o.promise ? ' · promised ' + o.promise : ''}${o.phone ? ' · ' + esc(o.phone) : ''}${o.rating ? ' · ' + '★'.repeat(o.rating) : ''}</div>
           ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
@@ -294,6 +295,15 @@
             <button class="btn cancel" onclick="cancelOrder('${o.id}')">✕ Cancel</button>` : ''}
           </div>
         </div>`).join('') || '<div class="empty">No orders here.</div>';
+    }
+
+    // Delivery time the customer picked: "🕒 Today 18:00–20:00" (local day, like the shop)
+    function slotBadge(o) {
+      if (!o.slot) return '';
+      const ymd = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+      const today = ymd(new Date()), tomorrow = ymd(new Date(Date.now() + 864e5));
+      const day = o.slot.day === today ? 'Today' : o.slot.day === tomorrow ? 'Tomorrow' : o.slot.day.slice(5);
+      return `<span class="badge slot">🕒 ${day} ${o.slot.start}–${o.slot.end}</span>`;
     }
 
     // "Show demo orders" (owner): demo-tagged orders are hidden unless asked for; the choice is remembered

@@ -92,3 +92,5 @@ input:focus { outline: none; border-color: var(--accent); }
 }
 .dlg-actions .btn:not(.primary) { background: var(--bg); color: var(--text); border: 1px solid var(--border); }
 .dlg-error { color: var(--danger, #e5484d); font-size: 13px; margin: 2px 0 8px; }
+
+.badge.slot { background: rgba(31,95,214,0.15); color: var(--accent); }

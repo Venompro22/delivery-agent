@@ -339,6 +339,7 @@ def track_payload(order_id, order) -> dict:
         "stops_before": (me.sequence - 1) if me else None,
         "eta": core.fmt(eta) if me else "--",
         "promise": core.fmt(order.promised_by) if order.promised_by else None,
+        "slot": {"day": order.slot_day, "start": order.slot_start, "end": order.slot_end} if order.slot_day else None,
         "eta_epoch": eta if me else None,     # raw seconds, for the live countdown
         "promised_epoch": order.promised_by,
         "created_at": order.created_at,
@@ -541,6 +542,7 @@ def my_live():
                 "eta_epoch": eta,
                 "stops_before": (me.sequence - 1) if me else None,
                 "promise": core.fmt(o.promised_by) if o.promised_by else None,
+                "slot": {"day": o.slot_day, "start": o.slot_start, "end": o.slot_end} if o.slot_day else None,
                 "arrived": driver_has_arrived(o, me) or gps_agent.is_arrived(o.id),
                 "next": is_next,
                 "driver": drv,

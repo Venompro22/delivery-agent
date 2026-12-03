@@ -147,6 +147,7 @@ def api_route():
                 "eta": core.fmt(o.eta_epoch),
                 "leg_km": o.leg_distance_km,
                 "promise": core.fmt(o.promised_by) if o.promised_by else None,
+                "slot": {"day": o.slot_day, "start": o.slot_start, "end": o.slot_end} if o.slot_day else None,
                 "late": o.id in late_ids,
                 "eta_epoch": o.eta_epoch,
                 "promised_epoch": o.promised_by,
@@ -565,6 +566,7 @@ def list_orders():
             "created": created.strftime("%m-%d %H:%M") if created else "--",
             "today": bool(created and created.date() == today),
             "promise": core.fmt(o.promised_by) if o.promised_by else None,
+            "slot": {"day": o.slot_day, "start": o.slot_start, "end": o.slot_end} if o.slot_day else None,
             "delivered": core.fmt(o.delivered_at) if o.delivered_at else None,
             "minutes": round((o.delivered_at - o.created_at) / 60)
                        if o.delivered_at and o.created_at else None,

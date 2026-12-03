@@ -66,3 +66,25 @@ def test_too_soon_past_or_made_up_slots_are_refused(client, water, monkeypatch):
         r = guest(client, cart, slot_day=day, slot_start=start)
         assert r.status_code == 400 and r.get_json()["field"] == "slot", start
     assert fileapp.store.all() == [] and pings == []
+
+
+def _all(data, key):
+    """Every value of `key` anywhere in a JSON answer (lists and dicts inside each other)."""
+    if isinstance(data, dict):
+        return ([data[key]] if key in data else []) + [v for x in data.values() for v in _all(x, key)]
+    if isinstance(data, list):
+        return [v for x in data for v in _all(x, key)]
+    return []
+
+
+def test_the_owner_sees_the_slot_on_the_orders_page(client, water, monkeypatch):
+    cart, _ = water
+    settings(client, slots=SLOTS, slots_on=True)
+    set_clock(monkeypatch, 13, 40)
+    day = slots._now().date().isoformat()
+    guest(client, cart, slot_day=day, slot_start="18:00")
+    guest(client, cart, ip="10.0.0.2", phone="13900139000")            # as soon as possible
+    login(client, "owner-pass")
+    got = _all(client.get("/api/orders").get_json(), "slot")
+    assert {"day": day, "start": "18:00", "end": "20:00"} in got and None in got
+    assert "slotBadge(o)" in client.get("/orders").get_data(as_text=True)
